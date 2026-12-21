@@ -89,12 +89,12 @@ PRは専用feature branchから作り、`main` に直接commit/pushしません�
 
 ## `/init-pj` との関係
 
-`/init-pj` で新しいプロジェクトを設定するとき、Loopを使うか確認します。使う場合は実際のdefault branch、monorepo構成、package manager、CIコマンド、ドキュメントの場所に合わせてworkflowを調整し、不要なE2EやDB設定を外します。使わない場合はLoop workflow/ラベルを無効にして通常PRフローを残します。初期状態でLoopのGitHub自動処理を有効化しないでください。
+`/init-pj` で新しいプロジェクトを設定するとき、Loopを使うか確認します。使う場合は実際のdefault branch、monorepo構成、package manager、CIコマンド、ドキュメントの場所に合わせてworkflowを調整し、不要なE2E設定を外します。使わない場合はLoop workflow/ラベルを無効にして通常PRフローを残します。初期状態でLoopのGitHub自動処理を有効化しないでください。
 
 ## 動作確認
 
 GitHub Actions上で専用のテスト用リポジトリを使い、信頼できる作成者のready IssueからPR作成、CI失敗修正、品質ゲート確認、squashマージまでを確認します。外部ユーザーのIssueにreadyを付けた場合は自動処理されずhumanへ移ること、CIや外部サービスが失敗した場合にLoopが停止しマージしないこと、確認後にheadが変わった場合にマージされないこと、通常PRと手動レビューが維持されることも確認してください。
 
-CIでは使い捨てのPostgreSQL 16を起動し、migration適用後に `pnpm verify` と `pnpm build` を実行します。ローカルでビルドまで確認する場合は、破棄可能なDBを用意して `DATABASE_URL` と `DIRECT_URL` を設定してください。このテンプレートにはE2Eテスト環境がまだないため、`/init-pj` で対象プロジェクトのE2E構成を確認し、存在する場合だけ同じ集約checkに追加します。
+CIでは `pnpm verify` と `pnpm build`（WXTによる拡張機能のビルド）を実行します。DBや外部サービスは使いません。E2Eテスト（Playwright）を導入した場合は、同じ集約check（`CI ステータス確認`）に追加します。
 
 ローカルではshell構文、workflow構文、Issue templateを検証し、`pnpm verify` を実行します。GitHub上の実際のマージ動作やIssue作成からマージまでの一連の動作は外部設定に依存し、ローカル検証だけでは証明できません。
