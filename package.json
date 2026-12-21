@@ -28,7 +28,7 @@
 		"@biomejs/biome": "^1.9",
 		"knip": "^6.35.1",
 		"simple-git-hooks": "^2.14.0",
-		"supabase": "^2.117.0",
+		"supabase": "^3.7.0",
 		"vercel": "^50.33.1"
 	},
 	"pnpm": {
