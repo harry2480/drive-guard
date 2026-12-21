@@ -1,1 +1,4 @@
 @import 'tailwindcss';
+
+/* ダークモードは documentElement の .dark クラスで切り替える（ThemeProvider が OS 設定・一般設定から付与する） */
+@custom-variant dark (&:where(.dark, .dark *));
