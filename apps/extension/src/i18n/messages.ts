@@ -7,6 +7,7 @@ import type { Locale } from '@/src/i18n/locale';
 const ja = {
 	'app.name': 'Google Drive Guard',
 	'page.popup.title': 'ポップアップ',
+	'page.dashboard.title': 'ダッシュボード',
 	'page.auth.title': '追加認証',
 	'page.options.title': '設定',
 	'settings.general.title': '一般設定',
@@ -96,6 +97,7 @@ export type Messages = Record<MessageKey, string>;
 const en: Messages = {
 	'app.name': 'Google Drive Guard',
 	'page.popup.title': 'Popup',
+	'page.dashboard.title': 'Dashboard',
 	'page.auth.title': 'Additional authentication',
 	'page.options.title': 'Settings',
 	'settings.general.title': 'General settings',
