@@ -195,6 +195,26 @@ describe('evaluateSettingsChange', () => {
 			expect(evaluateSettingsChange({ kind: 'UNKNOWN' })).toMatchObject({ kind: null });
 		});
 
+		it.each([
+			['現在の一覧の空のリソースID', 'currentRules', { resourceId: '' }],
+			['インポート後の一覧の空のリソースID', 'resultingRules', { resourceId: '' }],
+			['現在の一覧の空のアカウントID', 'currentRules', { accountId: '' }],
+			['インポート後の一覧の空のアカウントID', 'resultingRules', { accountId: '' }],
+		] as const)('インポートの%sは例外を投げずに拒否する', (_label, field, override) => {
+			const input = {
+				kind: 'IMPORT_SETTINGS',
+				currentRules: [folder()],
+				resultingRules: [folder()],
+				[field]: [folder(), { ...file(), ...override }],
+			};
+			expect(() => evaluateSettingsChange(input)).not.toThrow();
+			expect(evaluateSettingsChange(input)).toMatchObject({
+				decision: 'DENY',
+				reasonCode: 'INVALID_INPUT',
+				kind: 'IMPORT_SETTINGS',
+			});
+		});
+
 		it('重複した保護対象を含むインポートは検証失敗として拒否する', () => {
 			expect(
 				evaluateSettingsChange({
