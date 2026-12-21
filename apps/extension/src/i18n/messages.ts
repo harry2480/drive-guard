@@ -31,6 +31,82 @@ const ja = {
 	'settings.loadFailed': '一般設定を読み込めなかったため、既定の設定で表示しています。',
 	'settings.saveFailed':
 		'一般設定を保存できなかったため、変更は反映されていません。時間をおいてもう一度お試しください。',
+	'authSettings.title': '認証設定',
+	'authSettings.description':
+		'保護対象の削除や保護設定の変更を許可するときに使う認証方式を管理します。',
+	'authSettings.loading': '認証設定を読み込んでいます…',
+	'authSettings.loadFailed':
+		'認証設定を読み込めなかったため、変更の操作を表示していません。もう一度読み込んでください。',
+	'authSettings.retry': '再読み込み',
+	'authSettings.processing': '処理しています…',
+	'authSettings.unexpected':
+		'処理を完了できなかったため、認証設定は変更されていません。時間をおいてもう一度お試しください。',
+	'authSettings.password.label': '削除専用パスワード',
+	'authSettings.registered': '登録済み',
+	'authSettings.notRegisteredBadge': '未登録',
+	'authSettings.passkey.label': 'パスキー（WebAuthn）',
+	'authSettings.passkey.unavailable': '準備中',
+	'authSettings.passkey.register': 'パスキーを登録',
+	'authSettings.passkey.description':
+		'パスキーによる認証は現在準備中です。削除専用パスワードを主な認証方式として使います。',
+	'authSettings.register.title': '削除専用パスワードの登録',
+	'authSettings.register.description':
+		'Google アカウントや Apple ID とは別の、削除の許可にだけ使うパスワードを登録します。登録後にリカバリーコードを発行します。',
+	'authSettings.register.submit': 'パスワードを登録',
+	'authSettings.register.done':
+		'削除専用パスワードを登録しました。表示されたリカバリーコードを控えてください。',
+	'authSettings.change.title': '削除専用パスワードの変更',
+	'authSettings.change.description':
+		'認証方式の変更は保護を弱めうるため、現在のパスワードで本人確認してから変更します。',
+	'authSettings.change.submit': '認証してパスワードを変更',
+	'authSettings.change.done': '削除専用パスワードを変更しました。',
+	'authSettings.currentPassword': '現在のパスワード',
+	'authSettings.currentPasswordDescription': '本人確認（追加認証）に使います。',
+	'authSettings.newPassword': '新しいパスワード',
+	'authSettings.newPasswordDescription': '12 文字以上 128 文字以内で入力してください。',
+	'authSettings.confirmPassword': '新しいパスワード（確認）',
+	'authSettings.password.confirmMismatch':
+		'確認用のパスワードが一致しません。同じパスワードをもう一度入力してください。',
+	'authSettings.password.tooShort': 'パスワードが短すぎます。{min} 文字以上で入力してください。',
+	'authSettings.password.tooLong': 'パスワードが長すぎます。{max} 文字以内で入力してください。',
+	'authSettings.password.invalid': 'パスワードを入力してください。',
+	'authSettings.alreadyRegistered':
+		'削除専用パスワードは登録済みです。変更する場合は画面を再読み込みしてください。',
+	'authSettings.notRegistered':
+		'削除専用パスワードが登録されていないため、本人確認できません。先にパスワードを登録してください。',
+	'authSettings.currentPasswordMismatch':
+		'現在のパスワードが一致しないため、変更していません。入力し直してください。',
+	'authSettings.rateLimited':
+		'認証の失敗が続いたため、{seconds} 秒間は認証できません。待ってからもう一度お試しください。',
+	'authSettings.rejected':
+		'認証許可を確認できなかったため、変更していません。もう一度お試しください。',
+	'recovery.title': 'リカバリー',
+	'recovery.description':
+		'リカバリーコードは、削除専用パスワードを忘れたときの再登録にだけ使えます。削除の許可には使えません。',
+	'recovery.remaining': '未使用のリカバリーコード: {count} 個',
+	'recovery.codes.title': 'リカバリーコードを控えてください',
+	'recovery.codes.description':
+		'このコードは今だけ表示されます。閉じると再表示できません。各コードは 1 回だけ使えます。安全な場所に保管してください。',
+	'recovery.codes.listLabel': 'リカバリーコード（{count} 個）',
+	'recovery.codes.done': '控えたので閉じる',
+	'recovery.reissue.title': 'リカバリーコードの再発行',
+	'recovery.reissue.description':
+		'新しいコードを 10 個発行し、未使用の古いコードはすべて使えなくなります。現在のパスワードで本人確認してから再発行します。',
+	'recovery.reissue.submit': '認証して再発行',
+	'recovery.reissue.done':
+		'リカバリーコードを再発行しました。未使用だった古いコード {count} 個は使えなくなりました。',
+	'recovery.reenroll.title': 'リカバリーコードでパスワードを再登録',
+	'recovery.reenroll.description':
+		'削除専用パスワードを忘れた場合に、リカバリーコードを 1 つ使って新しいパスワードを登録します。',
+	'recovery.reenroll.code': 'リカバリーコード',
+	'recovery.reenroll.codeDescription': 'ハイフンの有無や大文字・小文字は区別しません。',
+	'recovery.reenroll.submit': 'パスワードを再登録',
+	'recovery.reenroll.done':
+		'削除専用パスワードを再登録しました。未使用のリカバリーコードは残り {count} 個です。',
+	'recovery.reenroll.codeInvalid':
+		'リカバリーコードが一致しないため、再登録していません。コードを確認して入力し直してください。',
+	'recovery.reenroll.codeConsumed':
+		'このリカバリーコードは使用済みのため使えません。別の未使用のコードを入力してください。',
 	'logs.export.title': 'ログのエクスポート',
 	'logs.export.description': 'ログを JSON・JSONL・CSV 形式で保存します。外部へ自動送信はしません。',
 	'logs.export.formatLabel': '出力形式',
@@ -172,6 +248,83 @@ const en: Messages = {
 	'settings.loadFailed': 'Could not load general settings, so the default settings are shown.',
 	'settings.saveFailed':
 		'Could not save general settings, so your change was not applied. Please try again later.',
+	'authSettings.title': 'Authentication settings',
+	'authSettings.description':
+		'Manage the authentication methods used to allow deleting protected items and changing protection settings.',
+	'authSettings.loading': 'Loading authentication settings…',
+	'authSettings.loadFailed':
+		'Could not load authentication settings, so changes are not available. Please reload.',
+	'authSettings.retry': 'Reload',
+	'authSettings.processing': 'Processing…',
+	'authSettings.unexpected':
+		'The operation could not be completed, so authentication settings were not changed. Please try again later.',
+	'authSettings.password.label': 'Deletion password',
+	'authSettings.registered': 'Registered',
+	'authSettings.notRegisteredBadge': 'Not registered',
+	'authSettings.passkey.label': 'Passkey (WebAuthn)',
+	'authSettings.passkey.unavailable': 'Coming soon',
+	'authSettings.passkey.register': 'Register a passkey',
+	'authSettings.passkey.description':
+		'Passkey authentication is not available yet. The deletion password is used as the primary method.',
+	'authSettings.register.title': 'Register a deletion password',
+	'authSettings.register.description':
+		'Register a password used only to allow deletions, separate from your Google account or Apple ID. Recovery codes are issued after registration.',
+	'authSettings.register.submit': 'Register password',
+	'authSettings.register.done':
+		'The deletion password was registered. Write down the recovery codes shown below.',
+	'authSettings.change.title': 'Change the deletion password',
+	'authSettings.change.description':
+		'Changing the authentication method can weaken protection, so you must verify with your current password first.',
+	'authSettings.change.submit': 'Verify and change password',
+	'authSettings.change.done': 'The deletion password was changed.',
+	'authSettings.currentPassword': 'Current password',
+	'authSettings.currentPasswordDescription':
+		'Used to verify it is you (additional authentication).',
+	'authSettings.newPassword': 'New password',
+	'authSettings.newPasswordDescription': 'Enter 12 to 128 characters.',
+	'authSettings.confirmPassword': 'New password (confirm)',
+	'authSettings.password.confirmMismatch':
+		'The confirmation does not match. Enter the same password again.',
+	'authSettings.password.tooShort': 'The password is too short. Enter at least {min} characters.',
+	'authSettings.password.tooLong': 'The password is too long. Enter at most {max} characters.',
+	'authSettings.password.invalid': 'Enter a password.',
+	'authSettings.alreadyRegistered':
+		'A deletion password is already registered. Reload the page to change it.',
+	'authSettings.notRegistered':
+		'No deletion password is registered, so you cannot be verified. Register a password first.',
+	'authSettings.currentPasswordMismatch':
+		'The current password is incorrect, so nothing was changed. Please enter it again.',
+	'authSettings.rateLimited':
+		'Too many failed attempts. You cannot authenticate for {seconds} seconds. Please wait and try again.',
+	'authSettings.rejected':
+		'The authorization could not be confirmed, so nothing was changed. Please try again.',
+	'recovery.title': 'Recovery',
+	'recovery.description':
+		'Recovery codes can only be used to re-register the deletion password if you forget it. They cannot be used to allow deletions.',
+	'recovery.remaining': 'Unused recovery codes: {count}',
+	'recovery.codes.title': 'Write down your recovery codes',
+	'recovery.codes.description':
+		'These codes are shown only now and cannot be displayed again after closing. Each code can be used once. Store them somewhere safe.',
+	'recovery.codes.listLabel': 'Recovery codes ({count})',
+	'recovery.codes.done': 'I have saved them',
+	'recovery.reissue.title': 'Reissue recovery codes',
+	'recovery.reissue.description':
+		'Issues 10 new codes and disables all unused old codes. You must verify with your current password first.',
+	'recovery.reissue.submit': 'Verify and reissue',
+	'recovery.reissue.done':
+		'Recovery codes were reissued. {count} unused old codes can no longer be used.',
+	'recovery.reenroll.title': 'Re-register the password with a recovery code',
+	'recovery.reenroll.description':
+		'If you forgot the deletion password, use one recovery code to register a new password.',
+	'recovery.reenroll.code': 'Recovery code',
+	'recovery.reenroll.codeDescription': 'Hyphens and letter case are ignored.',
+	'recovery.reenroll.submit': 'Re-register password',
+	'recovery.reenroll.done':
+		'The deletion password was re-registered. {count} unused recovery codes remain.',
+	'recovery.reenroll.codeInvalid':
+		'The recovery code does not match, so nothing was re-registered. Check the code and enter it again.',
+	'recovery.reenroll.codeConsumed':
+		'This recovery code has already been used. Enter a different unused code.',
 	'logs.export.title': 'Export logs',
 	'logs.export.description':
 		'Save logs as JSON, JSONL, or CSV. Nothing is sent anywhere automatically.',
