@@ -166,16 +166,20 @@ describe('createSettingsChangeGate', () => {
 		expect(applyChange).not.toHaveBeenCalled();
 	});
 
-	it('一致しない許可で拒否しても、その許可は消費されない', async () => {
+	it('別の対象に使おうとした許可は拒否され、文脈変更として失効する（FR-015）', async () => {
 		const { gate, issue, authorizationManager } = setup();
 		const grantId = await issue(removeBinding);
-		await gate.apply(
+		const applyChange = vi.fn(() => Promise.resolve());
+		const result = await gate.apply(
 			{ ...removeChange, resourceId: 'folder-2' },
 			{ grantId, binding: { ...removeBinding, resourceIds: ['folder-2'] } },
-			() => Promise.resolve(),
+			applyChange,
 		);
+		expect(result).toMatchObject({ status: 'rejected' });
+		expect(applyChange).not.toHaveBeenCalled();
 		await expect(authorizationManager.consume(grantId, removeBinding)).resolves.toMatchObject({
-			ok: true,
+			ok: false,
+			errorCode: 'GRANT_EXPIRED',
 		});
 	});
 
