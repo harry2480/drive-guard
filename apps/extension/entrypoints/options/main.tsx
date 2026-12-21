@@ -4,6 +4,13 @@ import { installLoggerErrorCapture } from '@/src/logging/global-error-handler';
 import { createPersistentLogger } from '@/src/logging/persistent-logger';
 import { GeneralSettingsPage } from '@/src/components/general-settings-page';
 import { LogListPage } from '@/src/components/log-list-page';
+import type { NotificationSource } from '@/src/components/notification-panel';
+import { NotificationPanel } from '@/src/components/notification-panel';
+import {
+	createNotificationStore,
+	subscribeNotificationChanges,
+} from '@/src/notifications/notification-store';
+import { createChromeSessionStorage } from '@/src/storage/key-value-storage';
 import { IndexedDbLogQuery } from '@/src/logging/indexed-db-log-query';
 import { createIndexedDbLogBatchReader } from '@/src/logging/indexed-db-log-reader';
 import { IndexedDbLogStore } from '@/src/logging/indexed-db-log-store';
@@ -60,10 +67,19 @@ const logExporter = createLogExporter({
 	now: () => Date.now(),
 });
 
+// エラー・警告（要件 FR-043）。Service Worker が chrome.storage.session に保存した通知を表示する
+const notificationStore = createNotificationStore(createChromeSessionStorage());
+const notificationSource: NotificationSource = {
+	load: () => notificationStore.load(),
+	subscribe: (listener) =>
+		subscribeNotificationChanges(browser.storage.session.onChanged, listener),
+};
+
 // 一般設定の永続化は設定ストア（#29）で chrome.storage.local 実装に差し替える
 createRoot(root).render(
 	<StrictMode>
 		<ExtensionPage store={createInMemoryGeneralSettingsStore()} titleKey="page.options.title">
+			<NotificationPanel source={notificationSource} />
 			<GeneralSettingsPage />
 			<AuthRecoverySettings service={authSettings} logger={authSettingsLogger} />
 			<LogListPage source={logQuery} logger={logger} exporter={logExporter} />

@@ -249,6 +249,44 @@ describe('createExtensionStateManager', () => {
 		});
 	});
 
+	describe('onIssuesChanged（通知管理への連携、#62）', () => {
+		it('異常の登録・置き換え・解消のたびに一覧を渡し、状態が変わらない場合も呼ぶ', async () => {
+			await storeSetupCompleted();
+			const { storageLog } = createTestStorageLog();
+			const { action } = createFakeAction();
+			const received: string[][] = [];
+			const manager = createExtensionStateManager({
+				settingsStore: createSettingsStore({ storage: createTestKeyValueStorage(), storageLog }),
+				badge: action,
+				logger: storageLog.logger,
+				onIssuesChanged: (issues) => received.push(issues.map((i) => `${i.source}:${i.severity}`)),
+			});
+			await manager.initialize();
+			await manager.reportIssue({
+				source: 'ERROR_NOTIFICATION',
+				severity: 'ERROR',
+				errorCode: 'STORAGE_WRITE_FAILED',
+				reason: 'ERROR',
+			});
+			expect(manager.getState()).toBe('ERROR');
+			await manager.reportIssue({
+				source: 'LOG_PERSISTENCE',
+				severity: 'DEGRADED',
+				errorCode: 'LOG_PERSIST_FAILED',
+				reason: 'RETRY_EXHAUSTED',
+			});
+			// 解消済み・未登録の発生元の解消は一覧が変わらないため呼ばない
+			await manager.resolveIssue('SETTINGS_STORAGE');
+			await manager.resolveIssue('ERROR_NOTIFICATION');
+			expect(manager.getState()).toBe('DEGRADED');
+			expect(received).toEqual([
+				['ERROR_NOTIFICATION:ERROR'],
+				['ERROR_NOTIFICATION:ERROR', 'LOG_PERSISTENCE:DEGRADED'],
+				['LOG_PERSISTENCE:DEGRADED'],
+			]);
+		});
+	});
+
 	describe('表示・保存・記録の失敗', () => {
 		it('バッジの更新に失敗しても状態は更新し、失敗を記録する', async () => {
 			const { manager, action, sink } = setup();

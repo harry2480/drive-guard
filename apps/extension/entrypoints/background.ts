@@ -10,12 +10,23 @@ import { ResilientLogSink } from '@/src/logging/resilient-log-sink';
 import { startLogRotation } from '@/src/logging/start-log-rotation';
 import { createErrorReportHandler } from '@/src/messaging/error-report';
 import { createMessageReceiver } from '@/src/messaging/message-receiver';
+import { createNotificationCenter } from '@/src/notifications/notification-center';
+import { NOTIFICATIONS_MODULE } from '@/src/notifications/notification-policy';
+import {
+	createNotificationService,
+	createNotifyingLogSink,
+	type NotificationService,
+} from '@/src/notifications/notification-service';
+import { createNotificationStore } from '@/src/notifications/notification-store';
 import { listenForMessages } from '@/src/messaging/runtime-messaging';
 import { CONTENT_SCRIPT_ORIGINS } from '@/src/messaging/verify-sender';
 import { createOperationRecordManager } from '@/src/operations/operation-record-manager';
 import { createDataDatabase } from '@/src/storage/data-database';
 import { createDataStore } from '@/src/storage/data-store';
-import { createChromeLocalStorage } from '@/src/storage/key-value-storage';
+import {
+	createChromeLocalStorage,
+	createChromeSessionStorage,
+} from '@/src/storage/key-value-storage';
 import { createStorageLog } from '@/src/storage/storage-log';
 
 export default defineBackground(() => {
@@ -50,16 +61,37 @@ export default defineBackground(() => {
 			logPersistenceEvents.onEvent(event);
 		},
 	});
+
+	// エラー通知（要件 FR-043）。記録されるログから通知を作り、同一原因の連続通知を抑制する。
+	// ログは通知処理の結果に関係なく保存先に渡す（AC-067）
+	let notifications: NotificationService | null = null;
+	const notifyingSink = createNotifyingLogSink(sink, (entry) =>
+		notifications?.handleLogEntry(entry),
+	);
 	const createModuleLogger = (module: string) =>
-		createLogger({ module, sink, extensionVersion, now: Date.now, generateId });
+		createLogger({ module, sink: notifyingSink, extensionVersion, now: Date.now, generateId });
+	notifications = createNotificationService({
+		center: createNotificationCenter({
+			now: Date.now,
+			generateId,
+			// 通知自身によるバッジ表示の異常は、保護機能に影響する異常として表示しない
+			ignoredIssueSources: ['ERROR_NOTIFICATION'],
+		}),
+		store: createNotificationStore(createChromeSessionStorage()),
+		logger: createModuleLogger(NOTIFICATIONS_MODULE),
+	});
+	const notificationService = notifications;
+	void notificationService.start();
 
 	// 拡張機能の状態管理とバッジ表示（要件 13.3・13.4）
-	startExtensionState({
+	const extensionState = startExtensionState({
 		action: browser.action,
 		storage: createChromeLocalStorage(),
 		createLogger: createModuleLogger,
 		relay: logPersistenceEvents,
+		onIssuesChanged: (issues) => notificationService.syncIssues(issues),
 	});
+	notificationService.connectExtensionState(extensionState.manager);
 	const logger = createModuleLogger('background');
 
 	// 未処理例外・未処理 Promise Rejection を記録する（AC-046）

@@ -21,6 +21,11 @@ export const EXTENSION_ISSUE_SOURCES = [
 	'LOG_PERSISTENCE',
 	/** 設定ストア（chrome.storage.local）の初期化・読み込み */
 	'SETTINGS_STORAGE',
+	/**
+	 * ERROR・FATAL のログによる通知（#62、要件 FR-043）。バッジで知らせるため ERROR として扱い、
+	 * 通知の表示期間が過ぎると解消する
+	 */
+	'ERROR_NOTIFICATION',
 ] as const;
 export type ExtensionIssueSource = (typeof EXTENSION_ISSUE_SOURCES)[number];
 
