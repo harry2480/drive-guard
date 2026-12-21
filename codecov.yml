@@ -20,14 +20,9 @@ coverage:
 ignore:
   - "**/*.test.ts"
   - "**/*.d.ts"
-  - "apps/webapp/test/**"
-  - "apps/webapp/prisma/**"
-  - "apps/webapp/*.config.*"
-  - "apps/webapp/src/app/**/page.tsx"
-  - "apps/webapp/src/app/**/layout.tsx"
-  - "apps/webapp/src/app/**/loading.tsx"
-  - "apps/webapp/src/app/**/not-found.tsx"
-  - "apps/webapp/src/app/**/error.tsx"
+  - "apps/extension/tests/**"
+  - "apps/extension/entrypoints/**"
+  - "apps/extension/*.config.*"
 
 # PR にカバレッジコメントを投稿
 comment:

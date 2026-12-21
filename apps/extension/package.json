@@ -1,0 +1,33 @@
+{
+	"name": "extension",
+	"private": true,
+	"type": "module",
+	"version": "0.0.0",
+	"scripts": {
+		"dev": "wxt",
+		"build": "wxt build",
+		"zip": "wxt zip",
+		"postinstall": "wxt prepare",
+		"typecheck": "wxt prepare && tsc --noEmit",
+		"test:unit": "vitest run",
+		"test:coverage": "vitest run --coverage",
+		"depcruise": "depcruise --config .dependency-cruiser.cjs src entrypoints"
+	},
+	"devDependencies": {
+		"@tailwindcss/vite": "^4.3.5",
+		"@types/react": "^19.3.4",
+		"@types/react-dom": "^19.3.0",
+		"@vitest/coverage-v8": "^5.1.2",
+		"@wxt-dev/module-react": "^1.2.2",
+		"dependency-cruiser": "^18.9.1",
+		"tailwindcss": "^4.3.5",
+		"typescript": "^7.1.2",
+		"vite": "^8.4.5",
+		"vitest": "^5.1.2",
+		"wxt": "^0.21.5"
+	},
+	"dependencies": {
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
+	}
+}

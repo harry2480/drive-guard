@@ -17,9 +17,7 @@ looper/output/
 .playwright-mcp/
 settings.local.json
 
-# Supabase local
-supabase/.temp/
-supabase/.branches/
-
 .vscode/settings.json
 .vercel
+.wxt/
+.output/
