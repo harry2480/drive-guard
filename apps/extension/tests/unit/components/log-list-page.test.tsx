@@ -84,6 +84,7 @@ describe('ログ一覧画面（UI-010）', () => {
 				'実行結果',
 				'処理時間',
 				'メッセージ',
+				'詳細',
 			]);
 			const cells = within(rows()[0] as HTMLElement)
 				.getAllByRole('cell')
@@ -98,6 +99,7 @@ describe('ログ一覧画面（UI-010）', () => {
 				'FAILURE',
 				'12 ms',
 				'追加認証に失敗しました',
+				'詳細',
 			]);
 			expect(table.querySelector('time')?.getAttribute('dateTime')).toBe(
 				'2026-01-01T00:30:15.000Z',
@@ -283,6 +285,34 @@ describe('ログ一覧画面（UI-010）', () => {
 					expect.objectContaining({ logError }),
 				),
 			);
+		});
+	});
+
+	describe('ログ詳細への移動（UI-011）', () => {
+		it('行の詳細ボタンで詳細を開き、戻ると検索条件とページを保ったまま一覧に戻る', async () => {
+			const user = userEvent.setup();
+			const source = new FakeLogQuerySource([
+				logEntry(1, { message: '1件目', level: 'ERROR' }),
+				logEntry(2, { message: '2件目' }),
+			]);
+			renderPage(source);
+			await screen.findByText('1件目');
+
+			await user.selectOptions(screen.getByLabelText('ログレベル'), 'ERROR');
+			await user.click(screen.getByRole('button', { name: '検索' }));
+			await screen.findByText('1 ページ目、1 件を表示しています。');
+
+			await user.click(screen.getByRole('button', { name: /のログの詳細を表示$/ }));
+			const heading = await screen.findByRole('heading', { name: 'ログ詳細' });
+			expect(document.activeElement).toBe(heading);
+			expect(screen.queryByRole('heading', { name: 'ログ一覧' })).toBeNull();
+			expect(screen.getByLabelText('構造化データ').textContent).toContain('"message": "1件目"');
+
+			await user.click(screen.getByRole('button', { name: 'ログ一覧に戻る' }));
+			expect(await screen.findByRole('heading', { name: 'ログ一覧' })).toBeTruthy();
+			expect((screen.getByLabelText('ログレベル') as HTMLSelectElement).value).toBe('ERROR');
+			expect(screen.getByText('1件目')).toBeTruthy();
+			expect(screen.queryByText('2件目')).toBeNull();
 		});
 	});
 
