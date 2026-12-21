@@ -3,6 +3,7 @@ import {
 	DEFAULT_LOG_READ_BATCH_SIZE,
 	type LogBatchReader,
 } from '@/src/logging/indexed-db-log-reader';
+import { createLogAnonymizer } from '@/src/logging/log-anonymizer';
 import {
 	buildLogExportFileName,
 	getLogExportSerializer,
@@ -29,7 +30,22 @@ export type LogExportRequest = {
 	readonly format: LogExportFormat;
 	/** 指定した場合は絞り込み条件での出力（filtered）、省略時は全件出力（all） */
 	readonly filter?: LogEntryPredicate;
+	/**
+	 * true の場合は個人情報を匿名化して出力する（要件 FR-041）。省略時は匿名化しない（FR-040 の通常出力）。
+	 * 診断ログ出力では createDiagnosticLogExportRequest で既定値 true を使う
+	 */
+	readonly anonymize?: boolean;
 };
+
+/**
+ * 診断ログ出力（GitHub Issue 等への添付用）のリクエストを作る。
+ * 初期状態で匿名化する（要件 FR-041、AC-065）。匿名化しない出力は anonymize: false の明示が必要
+ */
+export const createDiagnosticLogExportRequest = ({
+	format,
+	filter,
+	anonymize = true,
+}: LogExportRequest): LogExportRequest => ({ format, filter, anonymize });
 
 export type LogExportResult = {
 	readonly format: LogExportFormat;
@@ -76,10 +92,12 @@ export const createLogExporter = (deps: LogExporterDependencies): LogExporter =>
 	const batchSize = deps.batchSize ?? DEFAULT_LOG_READ_BATCH_SIZE;
 
 	const write = async (
-		{ format, filter }: LogExportRequest,
+		{ format, filter, anonymize = false }: LogExportRequest,
 		writer: LogExportWriter,
 	): Promise<Omit<LogExportResult, 'format' | 'scope'>> => {
 		const serializer = getLogExportSerializer(format);
+		// 匿名化器はエクスポートごとに作り、同一エクスポート内でだけ匿名識別子を対応させる
+		const anonymizer = anonymize ? createLogAnonymizer() : null;
 		let exportedCount = 0;
 		let scannedCount = 0;
 		await writer(serializer.header());
@@ -89,7 +107,8 @@ export const createLogExporter = (deps: LogExporterDependencies): LogExporter =>
 				if (filter !== undefined && !filter(entry)) {
 					continue;
 				}
-				await writer(serializer.record(entry, exportedCount));
+				const output = anonymizer === null ? entry : anonymizer.anonymize(entry);
+				await writer(serializer.record(output, exportedCount));
 				exportedCount += 1;
 			}
 		}
@@ -102,12 +121,13 @@ export const createLogExporter = (deps: LogExporterDependencies): LogExporter =>
 		writer: LogExportWriter,
 	): Promise<LogExportResult> => {
 		const scope: LogExportScope = request.filter === undefined ? 'all' : 'filtered';
+		const anonymized = request.anonymize ?? false;
 		const span = await logger.startSpan({
 			level: 'INFO',
 			category: 'LOGGING',
 			event: 'log.export',
 			message: 'Log export started',
-			context: { format: request.format, scope },
+			context: { format: request.format, scope, anonymized },
 		});
 		let counts: Omit<LogExportResult, 'format' | 'scope'>;
 		try {
@@ -129,7 +149,7 @@ export const createLogExporter = (deps: LogExporterDependencies): LogExporter =>
 			result: 'SUCCESS',
 			level: 'INFO',
 			message: 'Log export completed',
-			context: { format: request.format, scope, ...counts },
+			context: { format: request.format, scope, anonymized, ...counts },
 		});
 		return { format: request.format, scope, ...counts };
 	};
@@ -155,7 +175,12 @@ export const createLogExporter = (deps: LogExporterDependencies): LogExporter =>
 		flush();
 		return {
 			...result,
-			fileName: buildLogExportFileName(request.format, result.scope, now()),
+			fileName: buildLogExportFileName(
+				request.format,
+				result.scope,
+				now(),
+				request.anonymize ?? false,
+			),
 			blob: new Blob(blobParts, { type: LOG_EXPORT_MIME_TYPES[request.format] }),
 		};
 	};

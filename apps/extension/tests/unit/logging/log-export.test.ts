@@ -6,7 +6,11 @@ import {
 } from '@/src/logging/indexed-db-log-reader';
 import { IndexedDbLogStore } from '@/src/logging/indexed-db-log-store';
 import { createLogDatabase, type LogDatabase } from '@/src/logging/log-database';
-import { createLogExporter, type LogExporterDependencies } from '@/src/logging/log-export';
+import {
+	createDiagnosticLogExportRequest,
+	createLogExporter,
+	type LogExporterDependencies,
+} from '@/src/logging/log-export';
 import { LOG_EXPORT_CSV_COLUMNS } from '@/src/logging/log-export-format';
 import type { LogSink } from '@/src/logging/log-sink';
 import { InMemoryLogSink } from '@/src/logging/log-sink';
@@ -243,6 +247,88 @@ describe('createLogExporter', () => {
 			await expect(exporter.exportToFile({ format: 'jsonl' })).rejects.toMatchObject({
 				code: 'LOG_EXPORT_FAILED',
 			});
+		});
+	});
+
+	describe('診断ログの匿名化出力（FR-041）', () => {
+		const personalEntries = [
+			logEntry(1, {
+				accountId: 'taro@example.com',
+				resourceIds: ['folder-abc'],
+				message: 'Blocked folder-abc',
+				context: { folderName: '経理', ownerEmail: 'taro@example.com' },
+			}),
+			logEntry(2, { level: 'ERROR', accountId: 'hanako@example.com', resourceIds: ['file-xyz'] }),
+			logEntry(3, { accountId: 'taro@example.com', resourceIds: ['folder-abc', 'file-xyz'] }),
+		];
+		const personalSetup = () => setup({ readBatches: arrayReader(personalEntries) });
+
+		it('診断ログ出力のリクエストは初期状態で匿名化する（AC-065）', () => {
+			expect(createDiagnosticLogExportRequest({ format: 'json' })).toEqual({
+				format: 'json',
+				filter: undefined,
+				anonymize: true,
+			});
+			expect(createDiagnosticLogExportRequest({ format: 'csv', anonymize: false }).anonymize).toBe(
+				false,
+			);
+		});
+
+		it('匿名化した出力に元の識別子を含まず、同一エクスポート内で同一の匿名識別子を使う', async () => {
+			const { exporter } = personalSetup();
+			const { text } = await collectText(
+				exporter,
+				createDiagnosticLogExportRequest({ format: 'json' }),
+			);
+			for (const raw of [
+				'taro@example.com',
+				'hanako@example.com',
+				'folder-abc',
+				'file-xyz',
+				'経理',
+			]) {
+				expect(text).not.toContain(raw);
+			}
+			const exported = JSON.parse(text) as LogEntry[];
+			expect(exported.map((entry) => entry.accountId)).toEqual([
+				'[account-1]',
+				'[account-2]',
+				'[account-1]',
+			]);
+			expect(exported.map((entry) => entry.resourceIds)).toEqual([
+				['[resource-1]'],
+				['[resource-2]'],
+				['[resource-1]', '[resource-2]'],
+			]);
+			expect(exported[0]?.message).toBe('Blocked [resource-1]');
+		});
+
+		it('エクスポートごとに匿名識別子の対応表を作り直す', async () => {
+			const { exporter } = personalSetup();
+			const errorsOnly = createDiagnosticLogExportRequest({
+				format: 'jsonl',
+				filter: (entry) => entry.level === 'ERROR',
+			});
+			const first = await collectText(exporter, errorsOnly);
+			const second = await collectText(exporter, errorsOnly);
+			expect(JSON.parse(first.text).accountId).toBe('[account-1]');
+			expect(JSON.parse(second.text).accountId).toBe('[account-1]');
+		});
+
+		it('匿名化の有無を Logger に記録し、ファイル名で区別する', async () => {
+			const { sink, exporter } = personalSetup();
+			const file = await exporter.exportToFile(createDiagnosticLogExportRequest({ format: 'csv' }));
+			expect(file.fileName).toBe('drive-guard-logs-anonymized-20261221T030405Z.csv');
+			expect(await file.blob.text()).not.toContain('taro@example.com');
+			expect(sink.entries[0]?.context).toMatchObject({ anonymized: true });
+			expect(sink.entries[1]?.context).toMatchObject({ anonymized: true, exportedCount: 3 });
+		});
+
+		it('anonymize を指定しない通常のエクスポートは匿名化しない', async () => {
+			const { sink, exporter } = personalSetup();
+			const { text } = await collectText(exporter, { format: 'json' });
+			expect(JSON.parse(text)).toEqual(personalEntries);
+			expect(sink.entries[0]?.context).toMatchObject({ anonymized: false });
 		});
 	});
 });
