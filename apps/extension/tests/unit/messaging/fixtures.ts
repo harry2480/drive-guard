@@ -55,6 +55,15 @@ export const evaluateMessage = (): RequestMessage<'OPERATION_EVALUATE'> => ({
 	},
 });
 
+export const accountIdentifyMessage = (): RequestMessage<'ACCOUNT_IDENTIFY'> => ({
+	channel: MESSAGE_CHANNEL,
+	version: MESSAGE_PROTOCOL_VERSION,
+	type: 'ACCOUNT_IDENTIFY',
+	operationId: OPERATION_ID,
+	trace: TRACE,
+	payload: { email: 'user@example.com', displayName: 'テスト ユーザー', accountIndex: 0 },
+});
+
 export const resultMessage = (): RequestMessage<'OPERATION_RESULT'> => ({
 	channel: MESSAGE_CHANNEL,
 	version: MESSAGE_PROTOCOL_VERSION,

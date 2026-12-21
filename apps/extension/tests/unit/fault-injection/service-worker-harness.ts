@@ -30,6 +30,7 @@ import { createMessageReceiver } from '@/src/messaging/message-receiver';
 import { listenForMessages, type RuntimeListenPort } from '@/src/messaging/runtime-messaging';
 import { CONTENT_SCRIPT_ORIGINS } from '@/src/messaging/verify-sender';
 import { createHierarchyResolutionService } from '@/src/operations/hierarchy-resolution-service';
+import { createAccountIdentifyHandler } from '@/src/accounts/account-message-handler';
 import { createOperationMessageHandlers } from '@/src/operations/operation-message-handlers';
 import { createOperationOrchestrator } from '@/src/operations/operation-orchestrator';
 import { createOperationRecordManager } from '@/src/operations/operation-record-manager';
@@ -329,6 +330,7 @@ export const startServiceWorker = (options: ServiceWorkerOptions) => {
 			logger,
 			handlers: {
 				ERROR_REPORT: createErrorReportHandler(logger),
+				ACCOUNT_IDENTIFY: createAccountIdentifyHandler({ accountManager, ready }),
 				...createOperationMessageHandlers({ orchestrator, ready }),
 			},
 		}),
