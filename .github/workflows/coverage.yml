@@ -27,8 +27,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm --filter webapp prisma generate
-
       - name: Unit テスト + カバレッジ計測
         run: pnpm test:coverage
 
@@ -36,6 +34,6 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: apps/webapp/coverage/lcov.info
+          files: apps/extension/coverage/lcov.info
           flags: unit
           fail_ci_if_error: false

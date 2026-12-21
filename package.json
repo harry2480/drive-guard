@@ -1,22 +1,19 @@
 {
-	"name": "product-starter",
+	"name": "drive-guard",
 	"private": true,
 	"packageManager": "pnpm@10.18.1",
 	"scripts": {
-		"dev": "pnpm --filter webapp dev",
-		"build": "pnpm --filter webapp build",
+		"dev": "pnpm --filter extension dev",
+		"build": "pnpm --filter extension build",
+		"zip": "pnpm --filter extension zip",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
-		"typecheck": "pnpm --filter webapp typecheck",
-		"verify": "pnpm lint && pnpm --filter webapp prisma generate && pnpm typecheck && pnpm test:unit && pnpm depcruise",
-		"test:unit": "pnpm --filter webapp test:unit",
-		"test:coverage": "pnpm --filter webapp test:coverage",
-		"test:integration": "pnpm --filter webapp test:integration",
-		"depcruise": "pnpm --filter webapp depcruise",
+		"typecheck": "pnpm --filter extension typecheck",
+		"verify": "pnpm lint && pnpm typecheck && pnpm test:unit && pnpm depcruise",
+		"test:unit": "pnpm --filter extension test:unit",
+		"test:coverage": "pnpm --filter extension test:coverage",
+		"depcruise": "pnpm --filter extension depcruise",
 		"knip": "knip",
-		"db:seed": "pnpm --filter webapp prisma db seed",
-		"db:reset": "pnpm --filter webapp prisma migrate reset",
-		"db:migrate": "pnpm --filter webapp prisma migrate dev",
 		"merge": "bash scripts/merge-pr.sh",
 		"prepare": "simple-git-hooks"
 	},
@@ -27,21 +24,9 @@
 	"devDependencies": {
 		"@biomejs/biome": "^1.9",
 		"knip": "^6.56.2",
-		"simple-git-hooks": "^2.14.0",
-		"supabase": "^2.117.0",
-		"vercel": "^50.33.1"
+		"simple-git-hooks": "^2.14.0"
 	},
 	"pnpm": {
-		"onlyBuiltDependencies": [
-			"@biomejs/biome",
-			"@prisma/client",
-			"@prisma/engines",
-			"esbuild",
-			"prisma",
-			"sharp",
-			"simple-git-hooks",
-			"supabase"
-		],
-		"ignoredBuiltDependencies": ["supabase"]
+		"onlyBuiltDependencies": ["@biomejs/biome", "esbuild", "simple-git-hooks", "spawn-sync"]
 	}
 }
