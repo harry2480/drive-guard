@@ -1,5 +1,12 @@
 import { ExtensionPage } from '@/src/components/extension-page';
 import { GeneralSettingsPage } from '@/src/components/general-settings-page';
+import { LogListPage } from '@/src/components/log-list-page';
+import { IndexedDbLogQuery } from '@/src/logging/indexed-db-log-query';
+import { createIndexedDbLogBatchReader } from '@/src/logging/indexed-db-log-reader';
+import { IndexedDbLogStore } from '@/src/logging/indexed-db-log-store';
+import { createLogDatabase } from '@/src/logging/log-database';
+import { createLogExporter } from '@/src/logging/log-export';
+import { createLogger } from '@/src/logging/logger';
 import { createInMemoryGeneralSettingsStore } from '@/src/storage/in-memory-general-settings-store';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -10,11 +17,28 @@ if (!root) {
 	throw new Error('root 要素が見つかりません');
 }
 
+// 拡張機能ページは Service Worker と同じオリジンなので、同じ IndexedDB のログを直接読める
+const logDatabase = createLogDatabase();
+const logQuery = new IndexedDbLogQuery(logDatabase);
+const logger = createLogger({
+	module: 'ui.logs',
+	sink: new IndexedDbLogStore(logDatabase),
+	extensionVersion: browser.runtime.getManifest().version,
+	now: () => Date.now(),
+	generateId: () => crypto.randomUUID(),
+});
+const logExporter = createLogExporter({
+	readBatches: createIndexedDbLogBatchReader(logDatabase),
+	logger,
+	now: () => Date.now(),
+});
+
 // 一般設定の永続化は設定ストア（#29）で chrome.storage.local 実装に差し替える
 createRoot(root).render(
 	<StrictMode>
 		<ExtensionPage store={createInMemoryGeneralSettingsStore()} titleKey="page.options.title">
 			<GeneralSettingsPage />
+			<LogListPage source={logQuery} logger={logger} exporter={logExporter} />
 		</ExtensionPage>
 	</StrictMode>,
 );
