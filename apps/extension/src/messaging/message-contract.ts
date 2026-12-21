@@ -92,6 +92,29 @@ export const MESSAGE_CONTRACTS = {
 				path: ['decision'],
 			}),
 	},
+	/**
+	 * 追加認証を終えた操作を再実行する前に、認証許可の消費を Service Worker に依頼する（要件 7.3 の 17〜18、FR-014）。
+	 * operationId は OPERATION_EVALUATE と同じ値を使う。payload は再実行しようとしている操作の内容で、
+	 * 認証時の内容・タブ・ドキュメント・アカウントと一致する場合だけ1回許可する。
+	 * 認証許可そのもの（許可 ID）は Content Script に渡さない。
+	 */
+	OPERATION_EXECUTE: {
+		request: z.strictObject({
+			operation: OperationTypeSchema,
+			accountId: IdentifierSchema.nullable(),
+			targets: z.array(OperationTargetSchema).min(1),
+			screen: ScreenContextSchema,
+		}),
+		response: z
+			.strictObject({
+				permitted: z.boolean(),
+				errorCode: ErrorCodeSchema.nullable(),
+			})
+			.refine((value) => !value.permitted || value.errorCode === null, {
+				message: '許可した応答にエラーコードを含めてはならない',
+				path: ['errorCode'],
+			}),
+	},
 	/** 操作の実行結果を Service Worker に報告する（要件 7.3 の 19、7.5） */
 	OPERATION_RESULT: {
 		request: z.strictObject({
@@ -152,6 +175,11 @@ export const REQUEST_SCHEMAS = {
 		...envelopeShape,
 		type: z.literal('OPERATION_EVALUATE'),
 		payload: MESSAGE_CONTRACTS.OPERATION_EVALUATE.request,
+	}),
+	OPERATION_EXECUTE: z.strictObject({
+		...envelopeShape,
+		type: z.literal('OPERATION_EXECUTE'),
+		payload: MESSAGE_CONTRACTS.OPERATION_EXECUTE.request,
 	}),
 	OPERATION_RESULT: z.strictObject({
 		...envelopeShape,
@@ -234,6 +262,11 @@ export const SUCCESS_RESPONSE_SCHEMAS = {
 		...successShape,
 		type: z.literal('OPERATION_EVALUATE'),
 		payload: MESSAGE_CONTRACTS.OPERATION_EVALUATE.response,
+	}),
+	OPERATION_EXECUTE: z.strictObject({
+		...successShape,
+		type: z.literal('OPERATION_EXECUTE'),
+		payload: MESSAGE_CONTRACTS.OPERATION_EXECUTE.response,
 	}),
 	OPERATION_RESULT: z.strictObject({
 		...successShape,

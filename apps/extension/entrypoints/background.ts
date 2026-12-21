@@ -1,4 +1,10 @@
 import { browser } from 'wxt/browser';
+import { createAccountManager } from '@/src/accounts/account-manager';
+import { createAuthFailureTracker } from '@/src/auth/auth-failure-tracker';
+import { createPasswordAuthenticator } from '@/src/auth/password-authenticator';
+import { createRateLimitedPasswordVerifier } from '@/src/auth/rate-limited-password-verifier';
+import { createAuthorizationManager } from '@/src/authorization/authorization-manager';
+import { startGrantRevocationTriggers } from '@/src/authorization/grant-revocation-triggers';
 import {
 	createLogPersistenceEventRelay,
 	startExtensionState,
@@ -20,6 +26,11 @@ import {
 import { createNotificationStore } from '@/src/notifications/notification-store';
 import { listenForMessages } from '@/src/messaging/runtime-messaging';
 import { CONTENT_SCRIPT_ORIGINS } from '@/src/messaging/verify-sender';
+import { createAuthRequestPortServer } from '@/src/operations/auth-request-port';
+import { createAuthWindowLauncher } from '@/src/operations/auth-window';
+import { createHierarchyResolutionService } from '@/src/operations/hierarchy-resolution-service';
+import { createOperationMessageHandlers } from '@/src/operations/operation-message-handlers';
+import { createOperationOrchestrator } from '@/src/operations/operation-orchestrator';
 import { createOperationRecordManager } from '@/src/operations/operation-record-manager';
 import { createDataDatabase } from '@/src/storage/data-database';
 import { createDataStore } from '@/src/storage/data-store';
@@ -27,6 +38,8 @@ import {
 	createChromeLocalStorage,
 	createChromeSessionStorage,
 } from '@/src/storage/key-value-storage';
+import { createProtectedResourceRepository } from '@/src/storage/protected-resource-repository';
+import { createSettingsStore } from '@/src/storage/settings-store';
 import { createStorageLog } from '@/src/storage/storage-log';
 
 export default defineBackground(() => {
@@ -97,31 +110,114 @@ export default defineBackground(() => {
 	// 未処理例外・未処理 Promise Rejection を記録する（AC-046）
 	installLoggerErrorCapture({ target: self, logger, executionContext: 'service-worker' });
 
-	// Content Script で捕捉した未処理エラーを受け取って記録する。
-	// 削除操作の判定・認証許可の管理は以降の Issue でハンドラーを追加する
-	listenForMessages(
-		browser.runtime,
-		createMessageReceiver({
-			policy: { extensionId: browser.runtime.id, allowedOrigins: CONTENT_SCRIPT_ORIGINS },
-			logger,
-			handlers: { ERROR_REPORT: createErrorReportHandler(logger) },
-		}),
-		(error) => reportUnloggedError(error, null),
-	);
+	const onError = (error: unknown) => reportUnloggedError(error, null);
 
-	// 前回実行時に完了しなかった処理を中断として記録する（AC-047）
-	const store = createDataStore({
-		db: createDataDatabase(),
-		storageLog: createStorageLog(createModuleLogger('storage')),
-	});
+	const storageLog = createStorageLog(createModuleLogger('storage'));
+	const store = createDataStore({ db: createDataDatabase(), storageLog });
+	const settingsStore = createSettingsStore({ storage: createChromeLocalStorage(), storageLog });
 	const operationRecords = createOperationRecordManager({
 		store,
 		logger,
 		now: Date.now,
 		generateId,
 	});
-	store
-		.open()
-		.then(() => operationRecords.recoverInterrupted())
-		.catch((error: unknown) => reportUnloggedError(error, null));
+
+	// 認証許可（#45）と失効トリガー（#46、FR-015）。タブ終了・遷移・アカウント切替・保護設定変更で失効させる。
+	// イベントリスナーは Service Worker の起動直後に同期的に登録する
+	const accountManager = createAccountManager({
+		dataStore: store,
+		logger: createModuleLogger('accounts'),
+		now: Date.now,
+		generateId,
+	});
+	const authorizationManager = createAuthorizationManager({
+		logger: createModuleLogger('authorization'),
+		now: Date.now,
+		generateId,
+	});
+	startGrantRevocationTriggers({
+		authorizationManager,
+		accountManager,
+		tabs: browser.tabs,
+		storage: browser.storage,
+		onError,
+	});
+
+	// 操作処理フロー（#48、要件 7.3・7.4）
+	const authPageUrl = browser.runtime.getURL('/auth.html');
+	const authWindows = createAuthWindowLauncher({
+		windows: browser.windows,
+		authPageUrl,
+		// 認証画面のウィンドウを閉じたら、認証待ちの操作をキャンセルとして扱う（AC-021・AC-038）
+		onClosed: (requestId) => {
+			orchestrator.cancelAuthentication(requestId, 'WINDOW_CLOSED').catch(onError);
+		},
+	});
+	const repository = createProtectedResourceRepository({
+		dataStore: store,
+		settingsStore,
+		logger: createModuleLogger('protection'),
+		now: Date.now,
+		generateId,
+	});
+	const authLogger = createModuleLogger('auth');
+	const orchestrator = createOperationOrchestrator({
+		records: operationRecords,
+		accountManager,
+		hierarchy: createHierarchyResolutionService({
+			repository,
+			logger: createModuleLogger('protection'),
+			now: Date.now,
+		}),
+		loadRules: (accountId, trace) => repository.listByAccount(accountId, trace),
+		loadProtectionRevision: (trace) => settingsStore.loadProtectionRevision(trace),
+		authorizationManager,
+		passwordVerifier: createRateLimitedPasswordVerifier({
+			authenticator: createPasswordAuthenticator({
+				dataStore: store,
+				logger: authLogger,
+				now: Date.now,
+				generateId,
+				randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+			}),
+			tracker: createAuthFailureTracker({ dataStore: store, logger: authLogger, now: Date.now }),
+		}),
+		openAuthPage: (requestId) => authWindows.open(requestId),
+		getLogHealth: () => sink.getStatus().health,
+		logger: createModuleLogger('operations'),
+		now: Date.now,
+		generateId,
+		onError,
+	});
+
+	// 追加認証画面（UI-007）との接続。送信元が auth.html であることを検証し、切断はキャンセルとして扱う
+	const authPort = createAuthRequestPortServer({
+		orchestrator,
+		extensionId: browser.runtime.id,
+		authPageUrl,
+		logger: authLogger,
+		onError,
+	});
+	browser.runtime.onConnect.addListener((port) => {
+		authPort.handleConnect(port);
+	});
+
+	// 前回実行時に完了しなかった処理を中断として記録する（AC-047）。
+	// 操作処理フローは、この準備が終わってから新しい操作を受け付ける
+	const ready = store.open().then(() => operationRecords.recoverInterrupted());
+	ready.catch(onError);
+
+	// Content Script からのメッセージ（未処理エラーの報告、操作の判定・再実行・結果報告）
+	listenForMessages(
+		browser.runtime,
+		createMessageReceiver({
+			policy: { extensionId: browser.runtime.id, allowedOrigins: CONTENT_SCRIPT_ORIGINS },
+			logger,
+			handlers: {
+				ERROR_REPORT: createErrorReportHandler(logger),
+				...createOperationMessageHandlers({ orchestrator, ready }),
+			},
+		}),
+		onError,
+	);
 });

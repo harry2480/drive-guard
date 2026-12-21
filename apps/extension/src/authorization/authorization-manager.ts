@@ -8,6 +8,7 @@ import {
 import type { ErrorCode } from '@/src/errors/error-codes';
 import type { LogContext } from '@/src/logging/log-context';
 import type { Logger } from '@/src/logging/logger';
+import type { TraceContext } from '@/src/logging/trace-context';
 import { recordRequiredLog } from '@/src/logging/required-log';
 import {
 	type AuthorizationGrant,
@@ -107,13 +108,15 @@ export type AuthorizationManager = {
 	/**
 	 * 認証成功後に、操作の文脈へ紐付いた使い捨て許可を発行する。
 	 * 入力が不正な場合、または発行ログを永続化できない場合は発行しない（Fail Closed）。
+	 * trace を渡すと、操作処理フローと同じ Trace で記録する（FR-033）。
 	 */
-	issue(binding: unknown): Promise<IssueResult>;
+	issue(binding: unknown, trace?: TraceContext | null): Promise<IssueResult>;
 	/**
 	 * 許可を消費する。実行しようとしている操作の文脈がすべて一致し、期限内かつ未消費の場合のみ成功する。
 	 * 失敗した場合は理由のエラーコードを返し、ログに記録する。
+	 * trace を渡すと、操作処理フローと同じ Trace で記録する（FR-033）。
 	 */
-	consume(grantId: unknown, binding: unknown): Promise<ConsumeResult>;
+	consume(grantId: unknown, binding: unknown, trace?: TraceContext | null): Promise<ConsumeResult>;
 	/**
 	 * 範囲に該当する未消費・期限内の許可を失効させ、理由をログに記録する（FR-015）。
 	 * 失効は呼び出した時点で同期的に確定し（最初の await より前）、ログの成否で取り消さない。
@@ -191,6 +194,7 @@ export const createAuthorizationManager = (
 			readonly binding?: GrantBinding;
 			readonly grant?: AuthorizationGrant;
 			readonly context?: LogContext;
+			readonly trace?: TraceContext | null;
 		},
 	): Promise<void> => {
 		const isReplay = errorCode === 'GRANT_REPLAY_DETECTED';
@@ -203,6 +207,7 @@ export const createAuthorizationManager = (
 			message,
 			result: 'BLOCKED',
 			errorCode,
+			trace: fields.trace,
 			...(fields.binding === undefined ? {} : bindingLogFields(fields.binding)),
 			context: {
 				...(fields.grant === undefined ? {} : grantContext(fields.grant)),
@@ -211,11 +216,12 @@ export const createAuthorizationManager = (
 		});
 	};
 
-	const issue = async (input: unknown): Promise<IssueResult> => {
+	const issue = async (input: unknown, trace?: TraceContext | null): Promise<IssueResult> => {
 		const parsed = GrantBindingSchema.safeParse(input);
 		if (!parsed.success) {
 			await logRejection('GRANT_MISMATCH', 'grant.issue_rejected', '認証許可の発行入力が不正', {
 				context: { reason: 'invalid_binding' },
+				trace,
 			});
 			return { ok: false, errorCode: 'GRANT_MISMATCH' };
 		}
@@ -234,6 +240,7 @@ export const createAuthorizationManager = (
 			await logRejection('GRANT_MISMATCH', 'grant.issue_rejected', '認証許可を生成できない', {
 				binding,
 				context: { reason: 'invalid_grant' },
+				trace,
 			});
 			return { ok: false, errorCode: 'GRANT_MISMATCH' };
 		}
@@ -246,6 +253,7 @@ export const createAuthorizationManager = (
 			event: 'grant.issued',
 			message: '認証許可を発行した',
 			result: 'SUCCESS',
+			trace,
 			...bindingLogFields(grant),
 			context: grantContext(grant),
 		});
@@ -316,11 +324,13 @@ export const createAuthorizationManager = (
 			readonly grant?: AuthorizationGrant;
 			readonly mismatches?: readonly GrantBindingField[];
 			readonly reason?: string;
+			readonly trace?: TraceContext | null;
 		},
 	): Promise<ConsumeResult> => {
 		await logRejection(errorCode, 'grant.consume_rejected', message, {
 			binding: fields.binding,
 			grant: fields.grant,
+			trace: fields.trace,
 			context: {
 				...(fields.mismatches === undefined ? {} : { mismatchedFields: fields.mismatches }),
 				...(fields.reason === undefined ? {} : { reason: fields.reason }),
@@ -329,7 +339,16 @@ export const createAuthorizationManager = (
 		return { ok: false, errorCode };
 	};
 
-	const consume = async (grantIdInput: unknown, input: unknown): Promise<ConsumeResult> => {
+	const consume = async (
+		grantIdInput: unknown,
+		input: unknown,
+		trace?: TraceContext | null,
+	): Promise<ConsumeResult> => {
+		const fail = (
+			errorCode: ConsumeFailureCode,
+			message: string,
+			fields: Omit<Parameters<typeof reject>[2], 'trace'>,
+		) => reject(errorCode, message, { ...fields, trace });
 		// 判定から消費済みへの更新までは await を挟まない（同時消費で1回だけ成功させるため）。
 		// await するのは消費せずに拒否する経路だけ
 		const grantId = UuidSchema.safeParse(grantIdInput);
@@ -340,13 +359,13 @@ export const createAuthorizationManager = (
 				const scope = { kind: 'grant', grantId: grantId.data } as const;
 				await logRevoked(markRevoked(scope, 'VERIFICATION_FAILED'), scope, 'VERIFICATION_FAILED');
 			}
-			return reject('GRANT_MISMATCH', '認証許可の消費入力が不正', { reason: 'invalid_input' });
+			return fail('GRANT_MISMATCH', '認証許可の消費入力が不正', { reason: 'invalid_input' });
 		}
 		const binding = parsed.data;
 		const record = records.get(grantId.data);
 		if (record === undefined) {
 			// 未発行、Service Worker 再起動で失われた、または保持期間を過ぎた許可
-			return reject('GRANT_MISMATCH', '認証許可が存在しない', {
+			return fail('GRANT_MISMATCH', '認証許可が存在しない', {
 				binding,
 				reason: 'unknown_grant',
 			});
@@ -357,15 +376,15 @@ export const createAuthorizationManager = (
 		if (grant.consumedAt !== null) {
 			// 同じ操作からの二重消費は GRANT_CONSUMED、別の文脈での再利用は GRANT_REPLAY_DETECTED
 			return mismatches.length === 0
-				? reject('GRANT_CONSUMED', '認証許可は消費済み', { binding, grant })
-				: reject('GRANT_REPLAY_DETECTED', '消費済みの認証許可の再利用を検知した', {
+				? fail('GRANT_CONSUMED', '認証許可は消費済み', { binding, grant })
+				: fail('GRANT_REPLAY_DETECTED', '消費済みの認証許可の再利用を検知した', {
 						binding,
 						grant,
 						mismatches,
 					});
 		}
 		if (record.revokedReason !== null) {
-			return reject('GRANT_EXPIRED', '認証許可は失効している', {
+			return fail('GRANT_EXPIRED', '認証許可は失効している', {
 				binding,
 				grant,
 				reason: `revoked:${record.revokedReason}`,
@@ -375,7 +394,7 @@ export const createAuthorizationManager = (
 			// 対象・選択集合・操作種別・ドキュメント等が変わった許可は失効させる（FR-015、AC-024・025）
 			const scope = { kind: 'grant', grantId: grant.id } as const;
 			await logRevoked(markRevoked(scope, 'CONTEXT_CHANGED'), scope, 'CONTEXT_CHANGED');
-			return reject('GRANT_MISMATCH', '認証許可と操作が一致しない', {
+			return fail('GRANT_MISMATCH', '認証許可と操作が一致しない', {
 				binding,
 				grant,
 				mismatches,
@@ -384,7 +403,7 @@ export const createAuthorizationManager = (
 		const currentMs = now();
 		// 時刻が発行時より巻き戻った場合も期限を判定できないため拒否する（Fail Closed）
 		if (currentMs >= record.expiresAtMs || currentMs < record.issuedAtMs) {
-			return reject('GRANT_EXPIRED', '認証許可の有効期限が切れている', {
+			return fail('GRANT_EXPIRED', '認証許可の有効期限が切れている', {
 				binding,
 				grant,
 				reason: currentMs < record.issuedAtMs ? 'clock_rewound' : 'expired',
@@ -401,6 +420,7 @@ export const createAuthorizationManager = (
 			event: 'grant.consumed',
 			message: '認証許可を消費した',
 			result: 'SUCCESS',
+			trace,
 			...bindingLogFields(consumed),
 			context: grantContext(consumed),
 		});
