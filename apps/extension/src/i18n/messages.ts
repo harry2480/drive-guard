@@ -1,3 +1,4 @@
+import { AUTH_MESSAGES_EN, AUTH_MESSAGES_JA } from '@/src/i18n/auth-messages';
 import type { Locale } from '@/src/i18n/locale';
 
 /**
@@ -7,7 +8,9 @@ import type { Locale } from '@/src/i18n/locale';
 const ja = {
 	'app.name': 'Google Drive Guard',
 	'page.popup.title': 'ポップアップ',
+	'page.dashboard.title': 'ダッシュボード',
 	'page.auth.title': '追加認証',
+	...AUTH_MESSAGES_JA,
 	'page.options.title': '設定',
 	'settings.general.title': '一般設定',
 	'settings.general.description': '表示言語と画面のテーマを変更できます。',
@@ -115,6 +118,25 @@ const ja = {
 	'logs.export.running': 'ログを出力しています…',
 	'logs.export.done': '{count} 件のログを {fileName} に出力しました。',
 	'logs.export.failed': 'ログを出力できませんでした。時間をおいてもう一度お試しください。',
+	'logs.delete.title': 'ログの削除',
+	'logs.delete.description':
+		'指定した期間のログを削除します。削除には追加認証が必要で、削除した期間・件数・日時・結果は新しいログとして記録します。',
+	'logs.delete.dateDescription':
+		'日時は表示中のタイムゾーン（{timeZone}）で指定します。空欄の場合はその側を制限しません。',
+	'logs.delete.from': '削除する期間の開始日時',
+	'logs.delete.to': '削除する期間の終了日時',
+	'logs.delete.submit': 'ログを削除',
+	'logs.delete.confirm': '指定した期間のログを削除します。削除したログは元に戻せません。',
+	'logs.delete.confirmAll': 'すべてのログを削除します。削除したログは元に戻せません。',
+	'logs.delete.execute': '削除を実行',
+	'logs.delete.cancel': 'キャンセル',
+	'logs.delete.invalidRange':
+		'日時範囲が正しくありません。開始日時は終了日時より前にしてください。',
+	'logs.delete.running': 'ログを削除しています…',
+	'logs.delete.done': '{count} 件のログを削除しました。',
+	'logs.delete.authRequired': 'ログの削除には追加認証が必要です。ログは削除していません。',
+	'logs.delete.rejected': 'ログの削除を拒否しました。ログは削除していません。',
+	'logs.delete.failed': 'ログを削除できませんでした。時間をおいてもう一度お試しください。',
 	'logs.title': 'ログ一覧',
 	'logs.description':
 		'記録されたログを新しい順に表示します。条件を指定して検索・絞り込みできます。',
@@ -203,7 +225,9 @@ export type Messages = Record<MessageKey, string>;
 const en: Messages = {
 	'app.name': 'Google Drive Guard',
 	'page.popup.title': 'Popup',
+	'page.dashboard.title': 'Dashboard',
 	'page.auth.title': 'Additional authentication',
+	...AUTH_MESSAGES_EN,
 	'page.options.title': 'Settings',
 	'settings.general.title': 'General settings',
 	'settings.general.description': 'Change the display language and the theme.',
@@ -313,6 +337,25 @@ const en: Messages = {
 	'logs.export.running': 'Exporting logs…',
 	'logs.export.done': 'Exported {count} log entries to {fileName}.',
 	'logs.export.failed': 'Could not export logs. Please try again later.',
+	'logs.delete.title': 'Delete logs',
+	'logs.delete.description':
+		'Deletes logs in the specified period. Additional authentication is required, and the period, count, time, and result are recorded as a new log.',
+	'logs.delete.dateDescription':
+		'Dates use the displayed time zone ({timeZone}). Leave a field empty to leave that side unbounded.',
+	'logs.delete.from': 'Delete from',
+	'logs.delete.to': 'Delete until',
+	'logs.delete.submit': 'Delete logs',
+	'logs.delete.confirm': 'Logs in the specified period will be deleted. This cannot be undone.',
+	'logs.delete.confirmAll': 'All logs will be deleted. This cannot be undone.',
+	'logs.delete.execute': 'Delete',
+	'logs.delete.cancel': 'Cancel',
+	'logs.delete.invalidRange': 'The date range is invalid. The start must be before the end.',
+	'logs.delete.running': 'Deleting logs…',
+	'logs.delete.done': 'Deleted {count} log entries.',
+	'logs.delete.authRequired':
+		'Additional authentication is required to delete logs. No logs were deleted.',
+	'logs.delete.rejected': 'Log deletion was rejected. No logs were deleted.',
+	'logs.delete.failed': 'Could not delete logs. Please try again later.',
 	'logs.title': 'Logs',
 	'logs.description': 'Shows recorded logs, newest first. Search and filter them by conditions.',
 	'logs.filter.title': 'Search conditions',
