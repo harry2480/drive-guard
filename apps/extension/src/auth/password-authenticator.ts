@@ -18,7 +18,7 @@ import type { DataStore } from '@/src/storage/data-store';
  *   平文は保存せず、ログにも記録しない。
  * - 検証はハッシュを定数時間比較で照合する。保存データの不正・ストレージ障害は成功扱いにせず reject する（Fail Closed）。
  * - 登録・検証の開始と結果を共通 Logger に記録する。コンテキストにはパスワード・ハッシュ・ソルトを含めない。
- * - 失敗回数の制限（#42）は対象外。呼び出し側で制御する。
+ * - 失敗回数の制限は rate-limited-password-verifier.ts で行う（#42）。
  */
 
 export const PASSWORD_AUTH_EVENTS = {

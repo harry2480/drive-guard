@@ -2,6 +2,7 @@ import Dexie, { type DexieOptions, type Transaction } from 'dexie';
 import type { z } from 'zod';
 import { AppError } from '@/src/errors/app-error';
 import { AuthCredentialSchema } from '@/src/schemas/auth-credential';
+import { AuthFailureStateSchema } from '@/src/schemas/auth-failure-state';
 import { GoogleAccountSchema } from '@/src/schemas/google-account';
 import { OperationRecordSchema } from '@/src/schemas/operation-record';
 import { ProtectedResourceSchema } from '@/src/schemas/protected-resource';
@@ -26,6 +27,7 @@ export const DATA_TABLE_SCHEMAS = {
 	authCredentials: AuthCredentialSchema,
 	recoveryCodes: RecoveryCodeSchema,
 	operationRecords: OperationRecordSchema,
+	authFailureStates: AuthFailureStateSchema,
 } as const satisfies Record<string, z.ZodType>;
 
 export type DataTableName = keyof typeof DATA_TABLE_SCHEMAS;
@@ -35,8 +37,11 @@ export const DATA_TABLE_NAMES = Object.keys(DATA_TABLE_SCHEMAS) as DataTableName
 
 export type DataDatabaseVersion = {
 	readonly version: number;
-	/** Dexie のストア定義（主キーとインデックス）。変更のないテーブルも含めて全て書く */
-	readonly stores: Readonly<Record<DataTableName, string>>;
+	/**
+	 * Dexie のストア定義（主キーとインデックス）。そのバージョンに存在するテーブルは変更の有無にかかわらず全て書く。
+	 * 後のバージョンで追加したテーブルは、それより前のバージョンには書かない
+	 */
+	readonly stores: Readonly<Partial<Record<DataTableName, string>>>;
 	/** 前のバージョンからのデータ移行。失敗した場合は throw する */
 	readonly upgrade?: (transaction: Transaction) => Promise<void>;
 };
@@ -53,6 +58,19 @@ export const DATA_DATABASE_VERSIONS: readonly DataDatabaseVersion[] = [
 			authCredentials: 'id, type',
 			recoveryCodes: 'id',
 			operationRecords: 'id, status, startedAt',
+		},
+	},
+	{
+		// 認証失敗回数と待機状態を追加する（#42、要件 FR-016）。既存テーブルは変更しない
+		version: 2,
+		stores: {
+			protectedResources: 'id, &[accountId+resourceType+resourceId], accountId',
+			googleAccounts: 'id, email',
+			resourceMetadata: '[accountId+resourceId], accountId',
+			authCredentials: 'id, type',
+			recoveryCodes: 'id',
+			operationRecords: 'id, status, startedAt',
+			authFailureStates: 'method',
 		},
 	},
 ];
