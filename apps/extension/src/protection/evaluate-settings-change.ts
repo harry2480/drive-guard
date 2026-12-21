@@ -55,12 +55,19 @@ const ImportRuleSchema = z.object({
 });
 export type ImportRule = z.infer<typeof ImportRuleSchema>;
 
-/** 同じ保護対象（アカウント・種別・リソースID）が重複した一覧は比較できないため拒否する */
+/**
+ * 同じ保護対象（アカウント・種別・リソースID）が重複した一覧は比較できないため拒否する。
+ * 空のIDなど要素の検証エラーは後続の検査を止めないため、要素がすべて正しいときだけ重複を確認する。
+ * そうしないと createProtectedResourceKey が例外を投げ、DENY を返せなくなる（Fail Closed）。
+ */
 const ImportRulesSchema = z
 	.array(ImportRuleSchema)
 	.refine(
 		(rules) => new Set(rules.map((rule) => createProtectedResourceKey(rule))).size === rules.length,
-		{ message: '同じ保護対象が重複している' },
+		{
+			message: '同じ保護対象が重複している',
+			when: (payload) => payload.issues.length === 0,
+		},
 	);
 
 const SettingsScopedChangeSchema = z.object({
