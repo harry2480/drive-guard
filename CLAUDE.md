@@ -1,29 +1,24 @@
-# Product Starter
+# Google Drive Guard
+
+Google Drive で保護対象に関わる削除操作を検知し、実行前に追加認証を求める Chrome 拡張機能（Manifest V3）。
+要件の正本は [docs/要件定義.md](docs/要件定義.md)。規約と要件が食い違う場合は要件定義を優先し、規約側の修正を提案する。
 
 ## 使い方（利用者向け）
 
-- `pnpm dev` で開発サーバーを起動
-- `pnpm verify` で品質チェック（変更後に実行）
-- 機能を追加したいときは Claude Code に「〇〇な機能を作って」と指示するだけでOK
-- テーブルを追加したいときは「〇〇テーブルを追加して」と指示
-- UIを作りたいときは「〇〇な画面を作って」と指示
-- エラーが出たらエラーメッセージを貼り付けて「直して」と指示
-
-### コマンド一覧
-
 ```sh
-pnpm dev               # 開発サーバー起動
-pnpm verify            # lint → prisma generate → typecheck → unit test → depcruise
-pnpm test:unit         # Unit テスト
-pnpm test:integration  # Integration テスト（要 DATABASE_URL, INTEGRATION_TEST=true）
+pnpm dev               # WXT 開発モード（拡張機能を読み込んだブラウザを起動）
+pnpm build             # .output/chrome-mv3 に本番ビルドを出力
+pnpm zip               # 配布用 ZIP を作成
+pnpm verify            # lint → typecheck → unit test → depcruise（変更後に必ず実行）
+pnpm test:unit         # 単体テスト（Vitest）
+pnpm test:coverage     # 単体テスト + カバレッジ
 pnpm lint:fix          # 自動フォーマット
-pnpm db:migrate        # DBマイグレーション作成・適用
 pnpm knip              # 未使用コード検出
 scripts/loop-once.sh   # Loopを1回だけ実行
 scripts/loop.sh        # 最大5回までLoopを反復（LOOP_MAX_ITERATIONSで調整）
 ```
 
-Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の初期設定、Issue信頼境界、auto-merge条件に従う。Loop関連コマンドは `.claude/commands/loop-*.md` に定義する。
+Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の初期設定、Issue信頼境界、マージ条件に従う。Loop関連コマンドは `.claude/commands/loop-*.md` に定義する。
 
 ---
 
@@ -36,70 +31,75 @@ Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の�
 - コード識別子（変数名・関数名・ファイル名）、コマンド、ライブラリ名、エラーメッセージの引用は原文のまま残す
 - Conventional Commits のプレフィックス（`feat:` `fix:` など）は英語のまま、説明部分を日本語にする
 
-### アーキテクチャ
+### 技術スタック
 
-pnpm workspace monorepo。`apps/webapp/` に Next.js 15 App Router アプリ。
+WXT / TypeScript / React / Tailwind CSS / Manifest V3 / Dexie.js（IndexedDB）/ Zod / Vitest / Playwright。
+外部バックエンド、クラウドDB、外部ログ収集、テレメトリは追加しない。初期版では Google Drive API と OAuth を使わない（要件 10章）。
 
-バックエンド (`src/backend/`) は DDD 4層構造:
+### 構成
 
-```
-依存方向: presentation → application → domain ← infrastructure
-```
-
-- **domain** — ビジネスルール。外部依存なし。最内層
-- **application** — UseCase。domain のみ依存（infrastructure 直接参照禁止、Gateway interface 経由）
-- **infrastructure** — Gateway/Repository 実装。domain の interface を implements
-- **presentation** — composition（唯一の DI ポイント、全層参照可）、loaders（読み取り）、actions（副作用）
-
-### ファイル配置ルール
+pnpm workspace。拡張機能本体は `apps/extension/`。
 
 ```
-src/backend/
-├── domain/
-│   ├── models/          # ドメインモデル (.model.ts)
-│   ├── services/        # ドメインサービス (.service.ts)
-│   ├── gateways/        # Gateway interface (.gateway.ts)
-│   └── repositories/    # Repository interface (.repository.ts)
-├── application/
-│   └── usecases/        # UseCase (.usecase.ts)
-├── infrastructure/
-│   ├── adapters/        # Gateway 実装 (.adapter.ts) — 本番 + Stub
-│   ├── repositories/    # Repository 実装 (.repository.ts)
-│   └── db/              # DB接続 (prisma-client.ts)
-└── presentation/
-    ├── composition/     # DI組み立て (.composition.ts)
-    ├── loaders/         # データ取得 (.loader.ts)
-    └── actions/         # 副作用 (.action.ts, 'use server')
+apps/extension/
+├── entrypoints/         # WXT エントリポイント（薄く保ち、処理は src/ に委譲）
+│   ├── background.ts    # Service Worker
+│   ├── content.ts       # Content Script（drive.google.com のみ）
+│   ├── popup/  options/  auth/
+├── src/
+│   ├── adapters/google-drive/  # Drive Adapter: Drive 固有の DOM・イベント・文言差異をここに集約
+│   ├── protection/      # Protection Engine: 副作用のない保護判定
+│   ├── auth/            # Authentication Module: パスワード・WebAuthn・リカバリーコード
+│   ├── authorization/   # Authorization Manager: 使い捨て認証許可
+│   ├── accounts/        # Account Manager
+│   ├── operations/      # 操作処理フロー・状態遷移
+│   ├── storage/         # Storage Manager（chrome.storage.local・Dexie・スキーマ移行）
+│   ├── logging/         # 共通 Logger
+│   ├── diagnostics/     # Diagnostics Manager
+│   ├── messaging/       # Content Script ⇔ Service Worker のメッセージ契約
+│   ├── schemas/  errors/  config/  types/  utils/  i18n/
+│   ├── components/      # React コンポーネント
+│   └── assets/
+└── tests/unit/          # src/ の構造を mirror
 ```
+
+詳細は [docs/アーキテクチャ.md](docs/アーキテクチャ.md)。
 
 ### Key Rules
 
-- ファイル命名: kebab-case + レイヤーサフィックス
-- Rich Domain Model 必須。バリデーション・生成はモデル自身のメソッドで行う
-- サービス（UseCase, Domain Service）はクラスベース + コンストラクタ DI。関数エクスポート禁止
-- Domain 層のエラーは `Result<T, E>` 型で返す。Application/Infrastructure は throw
-- 外部 API の Gateway は必ず Stub 実装を用意し、Composition で環境変数に応じて切り替え
-- `index.ts` バレルエクスポート禁止
-- API Route 原則不使用（loaders + Server Actions パターン）
-- Server Component デフォルト。`'use client'` は必要な場合のみ
+- ファイル名は kebab-case。`index.ts` バレルエクスポート禁止
+- DOM 依存処理は `src/adapters/google-drive/` だけに置く。他のモジュールから DOM・`document` を直接触らない
+- `src/protection/` は純粋関数で実装し、chrome API・ストレージ・時刻・乱数に直接依存しない（必要なら引数で受け取る）
+- `src/` から `entrypoints/` に依存しない
+- 外部入力（メッセージ、ストレージ、インポートファイル、DOM から得た値）は Zod で検証してから使う
+- 判定できない・失敗した場合は削除を許可しない（Fail Closed）
+- catch でエラーを握りつぶさない。主要処理の結果は共通 Logger で記録する。パスワード・リカバリーコード・認証情報をログに残さない
+- ID は `crypto.randomUUID`、乱数は `crypto.getRandomValues` を使う
+- 認証用秘密情報を Content Script に渡さない
+- Google Drive API の書き込み・削除エンドポイントで操作を代行しない
+- manifest の権限を増やす変更は要件 14.2 の最小権限に照らして PR で理由を説明する
 
 ### テスト
 
-- Unit: domain + application（Gateway はモック、外部依存なし）
-- Integration: infrastructure（`INTEGRATION_TEST=true` + `DATABASE_URL` が未設定ならスキップ）
-- テストパス: `test/unit/`, `test/integration/`（ソース構造を mirror）
+- 単体テスト（Vitest）: `apps/extension/tests/unit/` に `src/` の構造を mirror して置く
+- chrome API と DOM はフィクスチャ・フェイクで与え、実ブラウザに依存しない
+- E2E（Playwright）は導入後に別途定める
+
+詳細は [docs/テストガイドライン.md](docs/テストガイドライン.md)。
 
 ### 品質チェック
 
-`pnpm verify` は lint → prisma generate → typecheck → unit test → depcruise を順に実行する。
-コード変更後は必ず `pnpm verify` を実行して全パスすることを確認する。
+`pnpm verify` は lint（Biome）→ typecheck（`wxt prepare` + `tsc`）→ unit test → depcruise を順に実行する。
+コード変更後は必ず `pnpm verify` を実行し、拡張機能に関わる変更では `pnpm build` も確認する。
+CI は `.github/workflows/ci.yml` で `pnpm verify` と `pnpm build` を実行し、ジョブ `CI ステータス確認` で集約する。
+
+詳細は [docs/品質チェック・テスト規約.md](docs/品質チェック・テスト規約.md)。
 
 ### 詳細ルール
 
-詳細な設計ルールは必要に応じて docs/ を読むこと:
-
-- docs/アーキテクチャ.md — DDD 4層・依存ルール・命名規約
-- docs/フロントエンド規約.md — フロントエンドのデータフローとUI規約
-- docs/インフラストラクチャ規約.md — monorepo・デプロイ・DB・Stub パターン
-- docs/品質チェック・テスト規約.md — テスト方針・verify コマンド
+- docs/要件定義.md — 要件の正本
+- docs/アーキテクチャ.md — モジュール構成・依存ルール・命名規約
+- docs/テストガイドライン.md — テスト方針と書き方
+- docs/品質チェック・テスト規約.md — verify・CI
+- docs/スタイルガイド.md — UI・Tailwind CSS のスタイル
 - docs/loop-engineering.md — Loop運用と安全境界
