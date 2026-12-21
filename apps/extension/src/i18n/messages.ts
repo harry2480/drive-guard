@@ -1,3 +1,4 @@
+import { AUTH_MESSAGES_EN, AUTH_MESSAGES_JA } from '@/src/i18n/auth-messages';
 import type { Locale } from '@/src/i18n/locale';
 
 /**
@@ -7,7 +8,9 @@ import type { Locale } from '@/src/i18n/locale';
 const ja = {
 	'app.name': 'Google Drive Guard',
 	'page.popup.title': 'ポップアップ',
+	'page.dashboard.title': 'ダッシュボード',
 	'page.auth.title': '追加認証',
+	...AUTH_MESSAGES_JA,
 	'page.options.title': '設定',
 	'settings.general.title': '一般設定',
 	'settings.general.description': '表示言語と画面のテーマを変更できます。',
@@ -146,7 +149,9 @@ export type Messages = Record<MessageKey, string>;
 const en: Messages = {
 	'app.name': 'Google Drive Guard',
 	'page.popup.title': 'Popup',
+	'page.dashboard.title': 'Dashboard',
 	'page.auth.title': 'Additional authentication',
+	...AUTH_MESSAGES_EN,
 	'page.options.title': 'Settings',
 	'settings.general.title': 'General settings',
 	'settings.general.description': 'Change the display language and the theme.',
