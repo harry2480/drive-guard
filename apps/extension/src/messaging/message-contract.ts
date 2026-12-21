@@ -1,0 +1,220 @@
+/**
+ * Content Script ⇔ Service Worker のメッセージ契約（要件 14.4、FR-033）。
+ *
+ * - メッセージ種別ごとに要求・応答の Zod スキーマを定義する
+ * - すべてのメッセージは共通の封筒（channel・version・type・operationId・trace・payload）に入れて送る
+ * - 封筒・payload は strict で検証し、未知のキーを含むメッセージを拒否する
+ *   （送信元タブ・ドキュメント等を Web ページ側の自己申告で上書きさせない）
+ * - 送信元（タブ・フレーム・ドキュメント）はメッセージ本文ではなく、ブラウザが付与する sender から得る
+ */
+import { z } from 'zod';
+import { type ErrorCode, isErrorCode } from '@/src/errors/error-codes';
+import { type TraceContext, TraceContextSchema } from '@/src/logging/trace-context';
+import { TargetResourceTypeSchema } from '@/src/protection/evaluate-protection';
+import { IdentifierSchema, UuidSchema } from '@/src/schemas/common';
+import { OperationTypeSchema, ProtectionStatusSchema, ResultTypeSchema } from '@/src/schemas/enums';
+
+/** 本拡張機能のメッセージであることを示す識別子。他の拡張機能・ページのメッセージと区別する */
+export const MESSAGE_CHANNEL = 'drive-guard';
+
+/** メッセージ契約のバージョン。互換性のない変更を行った場合に上げる */
+export const MESSAGE_PROTOCOL_VERSION = 1;
+
+/** 表示中の画面種別（要件 10.2、10.4）。所属フォルダを判定できない画面を区別するために使う */
+export const VIEW_TYPES = [
+	'FOLDER',
+	'MY_DRIVE',
+	'SHARED_DRIVE',
+	'SHARED_WITH_ME',
+	'RECENT',
+	'STARRED',
+	'SEARCH',
+	'TRASH',
+	'OTHER',
+] as const;
+export const ViewTypeSchema = z.enum(VIEW_TYPES);
+export type ViewType = z.infer<typeof ViewTypeSchema>;
+
+/** 画面から取得した操作対象（要件 10.2）。ファイル本文は含めない（要件 14.7） */
+export const OperationTargetSchema = z.strictObject({
+	resourceId: IdentifierSchema,
+	/** ショートカットは参照先とは別個のリソースとして扱う（要件 5.7） */
+	resourceType: TargetResourceTypeSchema,
+	name: z.string(),
+});
+export type OperationTarget = z.infer<typeof OperationTargetSchema>;
+
+/** 画面から取得した表示中の位置情報（要件 10.2） */
+export const ScreenContextSchema = z.strictObject({
+	viewType: ViewTypeSchema,
+	/** 現在表示中のフォルダの ID。画面から判定できない場合は null */
+	currentFolderId: IdentifierSchema.nullable(),
+	/** パンくずリストに表示される祖先フォルダの ID（直近の親から順） */
+	breadcrumbIds: z.array(IdentifierSchema),
+	/** パンくずリストがルートまで取得できたか */
+	breadcrumbComplete: z.boolean(),
+});
+export type ScreenContext = z.infer<typeof ScreenContextSchema>;
+
+/** 保護判定に基づく操作の扱い（要件 7.2） */
+export const OPERATION_DECISIONS = ['ALLOW', 'REQUIRE_AUTH', 'DENY'] as const;
+export const OperationDecisionSchema = z.enum(OPERATION_DECISIONS);
+export type OperationDecision = z.infer<typeof OperationDecisionSchema>;
+
+/**
+ * メッセージ種別ごとの要求・応答 payload のスキーマ。
+ * ここに定義していない種別のメッセージは受け付けない。
+ */
+export const MESSAGE_CONTRACTS = {
+	/** 検知した操作の保護判定を Service Worker に依頼する（要件 7.3 の 3〜13） */
+	OPERATION_EVALUATE: {
+		request: z.strictObject({
+			operation: OperationTypeSchema,
+			/** 画面から特定したアカウントの ID。特定できない場合は null（判定不能として扱う、FR-021） */
+			accountId: IdentifierSchema.nullable(),
+			targets: z.array(OperationTargetSchema).min(1),
+			screen: ScreenContextSchema,
+		}),
+		response: z
+			.strictObject({
+				status: ProtectionStatusSchema,
+				decision: OperationDecisionSchema,
+			})
+			.refine((value) => value.status !== 'UNKNOWN' || value.decision === 'DENY', {
+				message: '判定不能（UNKNOWN）の操作は DENY でなければならない',
+				path: ['decision'],
+			}),
+	},
+	/** 操作の実行結果を Service Worker に報告する（要件 7.3 の 19、7.5） */
+	OPERATION_RESULT: {
+		request: z.strictObject({
+			result: ResultTypeSchema.exclude(['STARTED']),
+			resourceIds: z.array(IdentifierSchema),
+		}),
+		response: z.strictObject({
+			recorded: z.boolean(),
+		}),
+	},
+} as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
+
+export type MessageType = keyof typeof MESSAGE_CONTRACTS;
+
+export const MESSAGE_TYPES = Object.keys(MESSAGE_CONTRACTS) as MessageType[];
+
+export const isMessageType = (value: unknown): value is MessageType =>
+	typeof value === 'string' && Object.hasOwn(MESSAGE_CONTRACTS, value);
+
+export type RequestPayload<T extends MessageType> = z.infer<
+	(typeof MESSAGE_CONTRACTS)[T]['request']
+>;
+export type ResponsePayload<T extends MessageType> = z.infer<
+	(typeof MESSAGE_CONTRACTS)[T]['response']
+>;
+
+/** 封筒の共通部分。操作識別子と Trace/Span をすべてのメッセージで伝搬する（FR-033） */
+const envelopeShape = {
+	channel: z.literal(MESSAGE_CHANNEL),
+	version: z.literal(MESSAGE_PROTOCOL_VERSION),
+	operationId: UuidSchema,
+	trace: TraceContextSchema,
+};
+
+/** 種別ごとの要求メッセージのスキーマ */
+export const REQUEST_SCHEMAS = {
+	OPERATION_EVALUATE: z.strictObject({
+		...envelopeShape,
+		type: z.literal('OPERATION_EVALUATE'),
+		payload: MESSAGE_CONTRACTS.OPERATION_EVALUATE.request,
+	}),
+	OPERATION_RESULT: z.strictObject({
+		...envelopeShape,
+		type: z.literal('OPERATION_RESULT'),
+		payload: MESSAGE_CONTRACTS.OPERATION_RESULT.request,
+	}),
+} as const satisfies { [T in MessageType]: z.ZodType };
+
+export type RequestMessage<T extends MessageType = MessageType> = {
+	[K in T]: z.infer<(typeof REQUEST_SCHEMAS)[K]>;
+}[T];
+
+/** メッセージを拒否・失敗とした理由 */
+export const MESSAGE_FAILURE_REASONS = [
+	/** 送信元の拡張機能 ID が一致しない */
+	'UNTRUSTED_EXTENSION',
+	/** タブから送信されていない */
+	'MISSING_TAB',
+	/** トップレベルフレーム以外から送信された */
+	'UNTRUSTED_FRAME',
+	/** 送信元ドキュメントを特定できない、または有効なドキュメントでない */
+	'UNTRUSTED_DOCUMENT',
+	/** 送信元の URL・オリジンが Google Drive でない */
+	'UNTRUSTED_ORIGIN',
+	/** 送信元情報の形式が不正 */
+	'INVALID_SENDER',
+	/** 封筒（channel・version・operationId・trace 等）が不正 */
+	'INVALID_ENVELOPE',
+	/** 未知のメッセージ種別 */
+	'UNKNOWN_TYPE',
+	/** 種別ごとの payload が不正 */
+	'INVALID_PAYLOAD',
+	/** 受信側の処理が失敗した */
+	'HANDLER_FAILED',
+	/** 応答が契約に合わない */
+	'INVALID_RESPONSE',
+] as const;
+export const MessageFailureReasonSchema = z.enum(MESSAGE_FAILURE_REASONS);
+export type MessageFailureReason = z.infer<typeof MessageFailureReasonSchema>;
+
+const ErrorCodeSchema = z.custom<ErrorCode>(isErrorCode);
+
+/** 失敗応答。operationId・trace は要求から読み取れた場合のみ設定する */
+export const FailureResponseSchema = z.strictObject({
+	ok: z.literal(false),
+	operationId: UuidSchema.nullable(),
+	trace: TraceContextSchema.nullable(),
+	error: z.strictObject({
+		reason: MessageFailureReasonSchema,
+		errorCode: ErrorCodeSchema.nullable(),
+	}),
+});
+export type FailureResponse = z.infer<typeof FailureResponseSchema>;
+
+/** 失敗応答を作る。operationId・trace は読み取れた範囲で設定する */
+export const createFailureResponse = (
+	correlation: { readonly operationId: string | null; readonly trace: TraceContext | null },
+	reason: MessageFailureReason,
+	errorCode: ErrorCode | null = null,
+): FailureResponse => ({
+	ok: false,
+	operationId: correlation.operationId,
+	trace: correlation.trace,
+	error: { reason, errorCode },
+});
+
+/** 成功応答の共通部分。要求の operationId・trace をそのまま返す */
+const successShape = {
+	ok: z.literal(true),
+	operationId: UuidSchema,
+	trace: TraceContextSchema,
+};
+
+/** 種別ごとの成功応答のスキーマ */
+export const SUCCESS_RESPONSE_SCHEMAS = {
+	OPERATION_EVALUATE: z.strictObject({
+		...successShape,
+		type: z.literal('OPERATION_EVALUATE'),
+		payload: MESSAGE_CONTRACTS.OPERATION_EVALUATE.response,
+	}),
+	OPERATION_RESULT: z.strictObject({
+		...successShape,
+		type: z.literal('OPERATION_RESULT'),
+		payload: MESSAGE_CONTRACTS.OPERATION_RESULT.response,
+	}),
+} as const satisfies { [T in MessageType]: z.ZodType };
+
+export type SuccessResponse<T extends MessageType = MessageType> = {
+	[K in T]: z.infer<(typeof SUCCESS_RESPONSE_SCHEMAS)[K]>;
+}[T];
+
+export type MessageResponse<T extends MessageType = MessageType> =
+	SuccessResponse<T> | FailureResponse;
