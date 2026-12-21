@@ -9,6 +9,8 @@
  */
 import { z } from 'zod';
 import { type ErrorCode, isErrorCode } from '@/src/errors/error-codes';
+import { UNHANDLED_ERROR_KINDS } from '@/src/logging/global-error-handler';
+import { MAX_ERROR_MESSAGE_LENGTH, MAX_STACK_TRACE_LENGTH } from '@/src/logging/sanitize';
 import { type TraceContext, TraceContextSchema } from '@/src/logging/trace-context';
 import { TargetResourceTypeSchema } from '@/src/protection/evaluate-protection';
 import { IdentifierSchema, UuidSchema } from '@/src/schemas/common';
@@ -56,6 +58,11 @@ export const ScreenContextSchema = z.strictObject({
 });
 export type ScreenContext = z.infer<typeof ScreenContextSchema>;
 
+const ErrorCodeSchema = z.custom<ErrorCode>(isErrorCode);
+
+/** サニタイズ時に切り詰めた文字列には省略記号が付くため、上限に余裕を持たせる */
+const TRUNCATION_MARGIN = 100;
+
 /** 保護判定に基づく操作の扱い（要件 7.2） */
 export const OPERATION_DECISIONS = ['ALLOW', 'REQUIRE_AUTH', 'DENY'] as const;
 export const OperationDecisionSchema = z.enum(OPERATION_DECISIONS);
@@ -90,6 +97,26 @@ export const MESSAGE_CONTRACTS = {
 		request: z.strictObject({
 			result: ResultTypeSchema.exclude(['STARTED']),
 			resourceIds: z.array(IdentifierSchema),
+		}),
+		response: z.strictObject({
+			recorded: z.boolean(),
+		}),
+	},
+	/**
+	 * Content Script で捕捉した未処理例外・未処理 Promise Rejection を報告する（要件 FR-032、AC-046）。
+	 * Content Script はページのオリジンで動作するため、ログの永続保存は Service Worker で行う（要件 11.3）。
+	 * 値は送信前にサニタイズし、受信側でも Logger が再度サニタイズする。
+	 */
+	ERROR_REPORT: {
+		request: z.strictObject({
+			kind: z.enum(UNHANDLED_ERROR_KINDS),
+			errorCode: ErrorCodeSchema,
+			errorName: z.string().max(200).nullable(),
+			errorMessage: z.string().max(MAX_ERROR_MESSAGE_LENGTH + TRUNCATION_MARGIN),
+			stackTrace: z
+				.string()
+				.max(MAX_STACK_TRACE_LENGTH + TRUNCATION_MARGIN)
+				.nullable(),
 		}),
 		response: z.strictObject({
 			recorded: z.boolean(),
@@ -131,6 +158,11 @@ export const REQUEST_SCHEMAS = {
 		type: z.literal('OPERATION_RESULT'),
 		payload: MESSAGE_CONTRACTS.OPERATION_RESULT.request,
 	}),
+	ERROR_REPORT: z.strictObject({
+		...envelopeShape,
+		type: z.literal('ERROR_REPORT'),
+		payload: MESSAGE_CONTRACTS.ERROR_REPORT.request,
+	}),
 } as const satisfies { [T in MessageType]: z.ZodType };
 
 export type RequestMessage<T extends MessageType = MessageType> = {
@@ -164,8 +196,6 @@ export const MESSAGE_FAILURE_REASONS = [
 ] as const;
 export const MessageFailureReasonSchema = z.enum(MESSAGE_FAILURE_REASONS);
 export type MessageFailureReason = z.infer<typeof MessageFailureReasonSchema>;
-
-const ErrorCodeSchema = z.custom<ErrorCode>(isErrorCode);
 
 /** 失敗応答。operationId・trace は要求から読み取れた場合のみ設定する */
 export const FailureResponseSchema = z.strictObject({
@@ -209,6 +239,11 @@ export const SUCCESS_RESPONSE_SCHEMAS = {
 		...successShape,
 		type: z.literal('OPERATION_RESULT'),
 		payload: MESSAGE_CONTRACTS.OPERATION_RESULT.response,
+	}),
+	ERROR_REPORT: z.strictObject({
+		...successShape,
+		type: z.literal('ERROR_REPORT'),
+		payload: MESSAGE_CONTRACTS.ERROR_REPORT.response,
 	}),
 } as const satisfies { [T in MessageType]: z.ZodType };
 

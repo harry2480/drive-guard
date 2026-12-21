@@ -12,7 +12,7 @@ import { evaluateMessage, OPERATION_ID, resultMessage, TRACE } from './fixtures'
 
 describe('message-contract', () => {
 	it('すべてのメッセージ種別に要求・成功応答のスキーマがある', () => {
-		expect(MESSAGE_TYPES).toEqual(['OPERATION_EVALUATE', 'OPERATION_RESULT']);
+		expect(MESSAGE_TYPES).toEqual(['OPERATION_EVALUATE', 'OPERATION_RESULT', 'ERROR_REPORT']);
 		for (const type of MESSAGE_TYPES) {
 			expect(REQUEST_SCHEMAS[type].shape.type.value).toBe(type);
 			expect(REQUEST_SCHEMAS[type].shape.payload).toBe(MESSAGE_CONTRACTS[type].request);
