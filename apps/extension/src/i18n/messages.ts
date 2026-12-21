@@ -28,6 +28,17 @@ const ja = {
 	'settings.loadFailed': '一般設定を読み込めなかったため、既定の設定で表示しています。',
 	'settings.saveFailed':
 		'一般設定を保存できなかったため、変更は反映されていません。時間をおいてもう一度お試しください。',
+	'logs.export.title': 'ログのエクスポート',
+	'logs.export.description': 'ログを JSON・JSONL・CSV 形式で保存します。外部へ自動送信はしません。',
+	'logs.export.formatLabel': '出力形式',
+	'logs.export.format.json': 'JSON',
+	'logs.export.format.jsonl': 'JSONL',
+	'logs.export.format.csv': 'CSV',
+	'logs.export.all': 'すべてのログを出力',
+	'logs.export.filtered': '絞り込み条件で出力',
+	'logs.export.running': 'ログを出力しています…',
+	'logs.export.done': '{count} 件のログを {fileName} に出力しました。',
+	'logs.export.failed': 'ログを出力できませんでした。時間をおいてもう一度お試しください。',
 	'error.title': 'エラーが発生しました',
 	'error.codeLabel': 'エラーコード',
 } as const;
@@ -59,6 +70,18 @@ const en: Messages = {
 	'settings.loadFailed': 'Could not load general settings, so the default settings are shown.',
 	'settings.saveFailed':
 		'Could not save general settings, so your change was not applied. Please try again later.',
+	'logs.export.title': 'Export logs',
+	'logs.export.description':
+		'Save logs as JSON, JSONL, or CSV. Nothing is sent anywhere automatically.',
+	'logs.export.formatLabel': 'Format',
+	'logs.export.format.json': 'JSON',
+	'logs.export.format.jsonl': 'JSONL',
+	'logs.export.format.csv': 'CSV',
+	'logs.export.all': 'Export all logs',
+	'logs.export.filtered': 'Export filtered logs',
+	'logs.export.running': 'Exporting logs…',
+	'logs.export.done': 'Exported {count} log entries to {fileName}.',
+	'logs.export.failed': 'Could not export logs. Please try again later.',
 	'error.title': 'An error occurred',
 	'error.codeLabel': 'Error code',
 };
