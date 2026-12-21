@@ -35,7 +35,7 @@ describe('一般設定画面（UI-015）', () => {
 		expect(await screen.findByRole('heading', { name: 'General settings' })).toBeTruthy();
 		const language = screen.getByRole('combobox', { name: 'Display language' });
 		expect((language as HTMLSelectElement).value).toBe('en');
-		expect(document.documentElement.classList.contains('dark')).toBe(true);
+		await vi.waitFor(() => expect(document.documentElement.classList.contains('dark')).toBe(true));
 	});
 
 	it('言語を変更すると保存され、画面の文言が切り替わる（AC-080）', async () => {
@@ -50,7 +50,7 @@ describe('一般設定画面（UI-015）', () => {
 		expect(await screen.findByRole('heading', { name: 'General settings' })).toBeTruthy();
 		expect(screen.getByRole('status').textContent).toBe('Settings saved.');
 		expect(await store.load()).toEqual({ language: 'en', theme: 'system' });
-		expect(document.documentElement.lang).toBe('en');
+		await vi.waitFor(() => expect(document.documentElement.lang).toBe('en'));
 	});
 
 	it('テーマを変更すると保存され、ダークモードが適用される', async () => {
