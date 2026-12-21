@@ -305,6 +305,71 @@ describe('evaluateProtection', () => {
 		});
 	});
 
+	describe('所属フォルダを読み取れない画面からの操作（要件 10.4）', () => {
+		const recursiveFolder = () => rule({ resourceId: 'folder-1' });
+		const selfFile = (resourceId: string) =>
+			rule({ resourceId, resourceType: 'file', protectionMode: 'self' });
+
+		it('継承しうる保護（再帰保護）があれば FOLDER_UNOBSERVABLE として UNKNOWN と判定する', () => {
+			const result = evaluateProtection(
+				input({ ancestors: null, folderUnobservable: true, rules: [recursiveFolder()] }),
+			);
+
+			expect(result).toMatchObject({
+				status: 'UNKNOWN',
+				reasonCode: 'FOLDER_UNOBSERVABLE',
+				errorCode: 'HIERARCHY_UNRESOLVED',
+				inheritanceResult: 'UNDETERMINED',
+				ancestorCheck: 'UNAVAILABLE',
+			});
+		});
+
+		it('継承しうる保護がなければ継承は起こりえないため UNPROTECTED と判定する', () => {
+			const result = evaluateProtection(
+				input({
+					ancestors: null,
+					folderUnobservable: true,
+					rules: [selfFile('other-file'), rule({ resourceId: 'folder-2', protectionMode: 'self' })],
+				}),
+			);
+
+			expect(result).toMatchObject({
+				status: 'UNPROTECTED',
+				reasonCode: 'NO_INHERITABLE_RULE',
+				errorCode: null,
+				inheritanceResult: 'NOT_MATCHED',
+				ancestorCheck: 'UNAVAILABLE',
+			});
+		});
+
+		it('対象そのものが保護対象なら継承しうる保護があっても DIRECT と判定する', () => {
+			const result = evaluateProtection(
+				input({
+					ancestors: null,
+					folderUnobservable: true,
+					rules: [selfFile('file-1'), recursiveFolder()],
+				}),
+			);
+
+			expect(result.status).toBe('DIRECT');
+			expect(result.reasonCode).toBe('DIRECT_RULE_MATCHED');
+		});
+
+		it('所属フォルダ不明でない祖先情報の欠落は、再帰保護がなくても UNKNOWN のままにする', () => {
+			const result = evaluateProtection(input({ ancestors: null, rules: [] }));
+
+			expect(result.status).toBe('UNKNOWN');
+			expect(result.reasonCode).toBe('ANCESTORS_UNAVAILABLE');
+		});
+
+		it('祖先チェーンがあるのに所属フォルダ不明を指定した入力は不正として UNKNOWN にする', () => {
+			const result = evaluateProtection(input({ folderUnobservable: true }));
+
+			expect(result.status).toBe('UNKNOWN');
+			expect(result.reasonCode).toBe('INVALID_INPUT');
+		});
+	});
+
 	describe('判定不能（Fail Closed）', () => {
 		it('祖先情報が取得できない場合は UNKNOWN と判定する', () => {
 			const result = evaluateProtection(input({ ancestors: null }));

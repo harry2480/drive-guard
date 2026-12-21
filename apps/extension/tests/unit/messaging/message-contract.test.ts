@@ -93,14 +93,18 @@ describe('message-contract', () => {
 	});
 
 	describe('応答', () => {
-		it('判定不能（UNKNOWN）の操作に DENY 以外を返す応答を拒否する（Fail Closed）', () => {
+		it('保護状態を確定できない（UNKNOWN）操作に ALLOW を返す応答を拒否する（Fail Closed）', () => {
 			const { response } = MESSAGE_CONTRACTS.OPERATION_EVALUATE;
 			expect(response.safeParse({ status: 'UNKNOWN', decision: 'DENY' }).success).toBe(true);
 			expect(response.safeParse({ status: 'UNKNOWN', decision: 'ALLOW' }).success).toBe(false);
-			expect(response.safeParse({ status: 'UNKNOWN', decision: 'REQUIRE_AUTH' }).success).toBe(
-				false,
-			);
 			expect(response.safeParse({ status: 'DIRECT', decision: 'REQUIRE_AUTH' }).success).toBe(true);
+		});
+
+		it('所属フォルダを読み取れない画面からの削除は UNKNOWN のまま認証要求を返せる（要件 10.4）', () => {
+			const { response } = MESSAGE_CONTRACTS.OPERATION_EVALUATE;
+			expect(response.safeParse({ status: 'UNKNOWN', decision: 'REQUIRE_AUTH' }).success).toBe(
+				true,
+			);
 		});
 
 		it('成功応答は操作識別子と Trace を含む', () => {

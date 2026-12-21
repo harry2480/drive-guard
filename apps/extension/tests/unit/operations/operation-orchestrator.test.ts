@@ -51,6 +51,14 @@ const payload = (
 	...overrides,
 });
 
+/** 所属フォルダを読み取れない画面（検索結果）の画面情報 */
+const SEARCH_SCREEN: RequestPayload<'OPERATION_EVALUATE'>['screen'] = {
+	viewType: 'SEARCH',
+	currentFolderId: null,
+	breadcrumbIds: [],
+	breadcrumbComplete: false,
+};
+
 const identified = (id = ACCOUNT_ID): AccountResolution => ({
 	status: 'identified',
 	account: {
@@ -664,13 +672,83 @@ describe('createOperationOrchestrator', () => {
 		});
 	});
 
+	describe('所属フォルダを読み取れない画面からの削除（要件 10.4、AC-039）', () => {
+		it('継承しうる保護があれば UNKNOWN のまま認証を要求し、理由を画面とログに示す', async () => {
+			const t = setup();
+
+			await expect(t.evaluate({ screen: SEARCH_SCREEN })).resolves.toEqual({
+				status: 'UNKNOWN',
+				decision: 'REQUIRE_AUTH',
+			});
+			expect(t.openAuthPage).toHaveBeenCalledTimes(1);
+			const [decided] = t.events(OPERATION_FLOW_EVENTS.decided);
+			expect(decided?.context).toMatchObject({
+				decision: 'REQUIRE_AUTH',
+				protectionStatus: 'UNKNOWN',
+				reasonCode: 'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
+			});
+
+			const view = await t.orchestrator.loadAuthRequest(t.requestId());
+			expect(view).toMatchObject({
+				protectedCount: 0,
+				possiblyProtectedCount: 1,
+				targets: [{ resourceId: 'resource-1', protected: false, possiblyProtected: true }],
+				rules: [],
+			});
+
+			// 認証後の再検証でも同じ判定になり、1回だけ許可する
+			await expect(
+				t.orchestrator.submitPassword(t.requestId(), 'correct horse battery staple'),
+			).resolves.toEqual({ status: 'AUTHORIZED' });
+			await expect(t.execute({ screen: SEARCH_SCREEN })).resolves.toEqual({
+				permitted: true,
+				errorCode: null,
+			});
+		});
+
+		it('継承しうる保護（再帰保護）がなければ通常どおり非保護として許可する', async () => {
+			const t = setup({ rules: [protectedResource({ protectionMode: 'self' })] });
+			await expect(t.evaluate({ screen: SEARCH_SCREEN })).resolves.toEqual({
+				status: 'UNPROTECTED',
+				decision: 'ALLOW',
+			});
+			expect(t.openAuthPage).not.toHaveBeenCalled();
+		});
+
+		it('対象そのものが保護対象なら直接保護として認証を要求する', async () => {
+			const t = setup({
+				rules: [
+					protectedResource(),
+					protectedResource({
+						id: uuid(1002),
+						resourceId: 'resource-1',
+						resourceType: 'file',
+						protectionMode: 'self',
+					}),
+				],
+			});
+			await expect(t.evaluate({ screen: SEARCH_SCREEN })).resolves.toEqual({
+				status: 'DIRECT',
+				decision: 'REQUIRE_AUTH',
+			});
+		});
+
+		it('フォルダ画面での判定は変わらない（継承保護として認証を要求する）', async () => {
+			const t = setup();
+			await expect(t.evaluate()).resolves.toEqual({
+				status: 'INHERITED',
+				decision: 'REQUIRE_AUTH',
+			});
+		});
+	});
+
 	describe('判定不能・タイムアウト・例外（Fail Closed）', () => {
-		it('所属フォルダを判定できない画面からの削除は遮断する（AC-039）', async () => {
+		it('画面種別を認識できない画面からの削除は遮断する（AC-039）', async () => {
 			const t = setup();
 			await expect(
 				t.evaluate({
 					screen: {
-						viewType: 'SEARCH',
+						viewType: 'OTHER',
 						currentFolderId: null,
 						breadcrumbIds: [],
 						breadcrumbComplete: false,
@@ -682,6 +760,17 @@ describe('createOperationOrchestrator', () => {
 				result: 'BLOCKED',
 				errorCode: 'PROTECTION_UNKNOWN',
 			});
+		});
+
+		it('所属フォルダを読み取れない画面でも、アカウントを特定できなければ遮断する', async () => {
+			const t = setup();
+			t.accounts.clear();
+			await expect(t.evaluate({ screen: SEARCH_SCREEN })).resolves.toEqual({
+				status: 'UNKNOWN',
+				decision: 'DENY',
+			});
+			expect(t.completedLog()).toMatchObject({ errorCode: 'ACCOUNT_UNRESOLVED' });
+			expect(t.openAuthPage).not.toHaveBeenCalled();
 		});
 
 		it('保護判定がタイムアウトしたら遮断し、ログに記録する（AC-040）', async () => {

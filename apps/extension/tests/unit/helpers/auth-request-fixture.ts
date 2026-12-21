@@ -14,9 +14,22 @@ export function authRequestView(overrides: Partial<AuthRequestView> = {}): AuthR
 		drive: { kind: 'MY_DRIVE', name: null },
 		totalCount: 2,
 		protectedCount: 1,
+		possiblyProtectedCount: 0,
 		targets: [
-			{ resourceId: 'folder-1', name: 'プロジェクト資料', resourceType: 'folder', protected: true },
-			{ resourceId: 'file-1', name: 'メモ.txt', resourceType: 'file', protected: false },
+			{
+				resourceId: 'folder-1',
+				name: 'プロジェクト資料',
+				resourceType: 'folder',
+				protected: true,
+				possiblyProtected: false,
+			},
+			{
+				resourceId: 'file-1',
+				name: 'メモ.txt',
+				resourceType: 'file',
+				protected: false,
+				possiblyProtected: false,
+			},
 		],
 		rules: [
 			{

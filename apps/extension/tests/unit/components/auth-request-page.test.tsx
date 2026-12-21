@@ -134,6 +134,7 @@ describe('追加認証画面（UI-007）', () => {
 				name: `ファイル${index}`,
 				resourceType: 'file' as const,
 				protected: true,
+				possiblyProtected: false,
 			}));
 			renderPage({
 				gateway: createFakeAuthRequestGateway({
@@ -152,6 +153,52 @@ describe('追加認証画面（UI-007）', () => {
 			expect(within(value).getAllByRole('listitem')).toHaveLength(MAX_LISTED_TARGETS);
 			expect(value.textContent).toContain('ほか 3 件');
 			expect(detail('対象リソース数').textContent).toBe(`${MAX_LISTED_TARGETS + 3} 件`);
+		});
+
+		it('所属フォルダを読み取れない画面からの削除では、認証を求める理由と保護対象の可能性を示す（要件 10.4）', async () => {
+			renderPage({
+				gateway: createFakeAuthRequestGateway({
+					load: () =>
+						Promise.resolve(
+							authRequestView({
+								totalCount: 1,
+								protectedCount: 0,
+								possiblyProtectedCount: 1,
+								targets: [
+									{
+										resourceId: 'file-1',
+										name: 'メモ.txt',
+										resourceType: 'file',
+										protected: false,
+										possiblyProtected: true,
+									},
+								],
+								rules: [],
+								affectedProtectedResources: [],
+							}),
+						),
+				}),
+			});
+			await passwordInput();
+
+			expect(screen.getByRole('note').textContent).toContain(
+				'この画面では所属フォルダを確認できないため、保護対象を含む可能性があります',
+			);
+			const targets = within(detail('対象リソース')).getAllByRole('listitem');
+			expect(targets.map((target) => target.textContent)).toEqual(['メモ.txt?保護対象の可能性']);
+			expect(detail('保護対象数').textContent).toBe('0 件');
+			expect(detail('保護対象の可能性がある数').textContent).toBe('1 件');
+			expect(detail('適用される保護ルール').textContent).toBe(
+				'所属フォルダを確認できないため特定できません',
+			);
+		});
+
+		it('所属フォルダを読み取れる画面では理由の注記を表示しない', async () => {
+			renderPage();
+			await passwordInput();
+
+			expect(screen.queryByText(/所属フォルダを確認できない/)).toBeNull();
+			expect(screen.queryByText('保護対象の可能性がある数', { selector: 'dt' })).toBeNull();
 		});
 
 		it('英語表示に切り替えられる', async () => {

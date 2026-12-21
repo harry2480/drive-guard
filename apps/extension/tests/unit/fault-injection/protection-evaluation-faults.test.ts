@@ -58,7 +58,7 @@ describe('障害注入: 保護判定', () => {
 		expect(isBlocked(response)).toBe(false);
 	});
 
-	it('所属フォルダを判定できない画面（検索結果）からの削除を遮断し、判定不能をログに残す（AC-039）', async () => {
+	it('所属フォルダを読み取れない画面（検索結果）からの削除は追加認証を要求し、理由をログに残す（AC-039）', async () => {
 		const { worker, accountId } = await prepare();
 		const operation = worker.newOperation();
 
@@ -73,6 +73,49 @@ describe('障害注入: 保護判定', () => {
 			}),
 		);
 
+		// 保護状態は確定できないため UNKNOWN のまま、拒否ではなく認証を要求する（要件 10.4）
+		expect(response).toMatchObject({
+			ok: true,
+			payload: { status: 'UNKNOWN', decision: 'REQUIRE_AUTH' },
+		});
+		expect(isBlocked(response)).toBe(false);
+		const logs = await worker.persistedLogs();
+		const protection = logs.find(
+			(log) => log.event === HIERARCHY_RESOLUTION_EVENTS.evaluateDeletion,
+		);
+		expect(protection).toMatchObject({
+			result: 'SUCCESS',
+			context: expect.objectContaining({
+				decision: 'REQUIRE_AUTH',
+				reasonCode: 'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
+				hierarchyUnresolvedReasons: ['VIEW_WITHOUT_FOLDER'],
+			}),
+		});
+		const decided = logs.find((log) => log.event === OPERATION_FLOW_EVENTS.decided);
+		expect(decided).toMatchObject({
+			context: expect.objectContaining({
+				decision: 'REQUIRE_AUTH',
+				protectionStatus: 'UNKNOWN',
+				reasonCode: 'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
+			}),
+		});
+	});
+
+	it('画面種別を認識できない画面からの削除は判定不能として遮断し、ログに残す（AC-039）', async () => {
+		const { worker, accountId } = await prepare();
+		const operation = worker.newOperation();
+
+		const response = await worker.send(
+			'OPERATION_EVALUATE',
+			operation,
+			trashPayload(accountId, {
+				viewType: 'OTHER',
+				currentFolderId: null,
+				breadcrumbIds: [],
+				breadcrumbComplete: false,
+			}),
+		);
+
 		expect(response).toMatchObject({ ok: true, payload: { status: 'UNKNOWN', decision: 'DENY' } });
 		const logs = await worker.persistedLogs();
 		const protection = logs.find(
@@ -81,7 +124,7 @@ describe('障害注入: 保護判定', () => {
 		expect(protection).toMatchObject({
 			result: 'BLOCKED',
 			errorCode: 'PROTECTION_UNKNOWN',
-			context: expect.objectContaining({ hierarchyUnresolvedReasons: ['VIEW_WITHOUT_FOLDER'] }),
+			context: expect.objectContaining({ hierarchyUnresolvedReasons: ['VIEW_UNRECOGNIZED'] }),
 		});
 		const completed = logs.find((log) => log.event === OPERATION_FLOW_EVENTS.completed);
 		expect(completed).toMatchObject({

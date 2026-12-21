@@ -223,7 +223,7 @@ describe('evaluateDeletionImpact', () => {
 			expect(result.items[0]?.inconsistentRuleIds).toEqual([broken.id]);
 		});
 
-		it('対象自身の所属フォルダを画面から判定できない場合は拒否する（要件 10.4）', () => {
+		it('所属フォルダ不明以外の理由で対象自身の祖先を確定できない場合は拒否する（要件 10.4）', () => {
 			const result = evaluateDeletionImpact(
 				input([item({ resourceId: 'file-x', resourceType: 'file' }, null)], [protectedFile()]),
 			);
@@ -283,6 +283,83 @@ describe('evaluateDeletionImpact', () => {
 			);
 
 			expect(result.items[0]?.incompleteChainRuleIds).toEqual([]);
+		});
+	});
+
+	describe('所属フォルダを読み取れない画面からの削除（要件 10.4）', () => {
+		const folderless = (resourceId: string, resourceType: ProtectionTarget['resourceType']) => ({
+			...item({ resourceId, resourceType }, null),
+			folderUnobservable: true,
+		});
+		const recursiveFolder = () =>
+			rule({
+				resourceId: 'protected-folder',
+				resourceType: 'folder',
+				protectionMode: 'recursive',
+				ancestorIds: ['root'],
+			});
+
+		it('継承しうる保護があれば保護対象の可能性ありとして認証を要求する', () => {
+			const result = evaluateDeletionImpact(
+				input([folderless('file-x', 'file')], [protectedFile(), recursiveFolder()]),
+			);
+
+			expect(result).toMatchObject({
+				decision: 'REQUIRE_AUTH',
+				reasonCode: 'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
+				errorCode: null,
+				protectedCount: 0,
+				possiblyProtectedCount: 1,
+				unknownCount: 0,
+			});
+			expect(result.items[0]).toMatchObject({
+				status: 'POSSIBLY_PROTECTED',
+				reasonCode: 'TARGET_FOLDER_UNOBSERVABLE',
+				errorCode: null,
+			});
+		});
+
+		it('継承しうる保護がなければ非保護として許可する', () => {
+			const result = evaluateDeletionImpact(
+				input([folderless('file-x', 'file')], [protectedFile()]),
+			);
+
+			expect(result.decision).toBe('ALLOW');
+			expect(result.possiblyProtectedCount).toBe(0);
+			expect(result.items[0]?.status).toBe('UNPROTECTED');
+		});
+
+		it('保護対象と保護対象の可能性ありが混在すれば保護対象として認証を要求する', () => {
+			const result = evaluateDeletionImpact(
+				input(
+					[folderless('protected-file', 'file'), folderless('file-x', 'file')],
+					[protectedFile(), recursiveFolder()],
+				),
+			);
+
+			expect(result).toMatchObject({
+				decision: 'REQUIRE_AUTH',
+				reasonCode: 'PROTECTED_TARGET_INCLUDED',
+				protectedCount: 1,
+				possiblyProtectedCount: 1,
+			});
+		});
+
+		it('判定不能な対象が1件でもあれば操作全体を拒否する', () => {
+			const result = evaluateDeletionImpact(
+				input(
+					[
+						folderless('file-x', 'file'),
+						item({ resourceId: 'file-y', resourceType: 'file' }, null),
+					],
+					[recursiveFolder()],
+				),
+			);
+
+			expect(result.decision).toBe('DENY');
+			expect(result.reasonCode).toBe('UNKNOWN_TARGET_INCLUDED');
+			expect(result.possiblyProtectedCount).toBe(1);
+			expect(result.unknownCount).toBe(1);
 		});
 	});
 

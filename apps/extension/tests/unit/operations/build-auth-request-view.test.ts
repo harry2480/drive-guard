@@ -84,9 +84,22 @@ describe('buildAuthRequestView', () => {
 		const { view } = result;
 		expect(view.totalCount).toBe(2);
 		expect(view.protectedCount).toBe(1);
+		expect(view.possiblyProtectedCount).toBe(0);
 		expect(view.targets).toEqual([
-			{ resourceId: 'root', name: 'マイドライブ直下', resourceType: 'folder', protected: true },
-			{ resourceId: 'memo', name: 'メモ.txt', resourceType: 'file', protected: false },
+			{
+				resourceId: 'root',
+				name: 'マイドライブ直下',
+				resourceType: 'folder',
+				protected: true,
+				possiblyProtected: false,
+			},
+			{
+				resourceId: 'memo',
+				name: 'メモ.txt',
+				resourceType: 'file',
+				protected: false,
+				possiblyProtected: false,
+			},
 		]);
 		expect(view.rules.map((applied) => [applied.displayName, applied.basis])).toEqual([
 			['プロジェクト', 'DESCENDANT'],
@@ -121,6 +134,31 @@ describe('buildAuthRequestView', () => {
 			'DIRECT',
 			'INHERITED',
 		]);
+	});
+
+	it('所属フォルダを読み取れない画面からの削除では保護対象の可能性がある対象を示す（要件 10.4）', () => {
+		const impact = evaluateDeletionImpact({
+			targets: [
+				{
+					target: { accountId: ACCOUNT, resourceId: 'memo', resourceType: 'file' },
+					ancestors: null,
+					folderUnobservable: true,
+				},
+			],
+			rules: RULES,
+		});
+		const result = buildAuthRequestView(
+			buildInput({ impact, targetNames: new Map([['memo', 'メモ.txt']]) }),
+		);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.view).toMatchObject({
+			totalCount: 1,
+			protectedCount: 0,
+			possiblyProtectedCount: 1,
+			targets: [{ resourceId: 'memo', protected: false, possiblyProtected: true }],
+			rules: [],
+		});
 	});
 
 	it('認証を要求しない判定（拒否・許可）では組み立てない（Fail Closed）', () => {
