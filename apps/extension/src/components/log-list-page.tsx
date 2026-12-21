@@ -7,6 +7,10 @@ import {
 	type LogFilterFormValues,
 	toLogSearchFilter,
 } from '@/src/components/log-filter-form';
+import {
+	LogDeletionPanel,
+	type RequestLogDeletionAuthorization,
+} from '@/src/components/log-deletion-panel';
 import { type CopyText, LogDetailPage } from '@/src/components/log-detail-page';
 import { LogExportPanel } from '@/src/components/log-export-panel';
 import { LogTable } from '@/src/components/log-table';
@@ -14,6 +18,7 @@ import type { LogEntryPredicate, LogExporter } from '@/src/logging/log-export';
 import { type LogSearchFilter, matchesLogFilter } from '@/src/logging/log-filter';
 import type { LogPage, LogPageRequest, LogQuerySource } from '@/src/logging/log-query';
 import type { Logger } from '@/src/logging/logger';
+import type { LogDeletionService } from '@/src/operations/log-deletion';
 import type { LogEntry } from '@/src/schemas/log-entry';
 import { getLocalTimeZone } from '@/src/utils/format-timestamp';
 import { useEffect, useMemo, useState } from 'react';
@@ -34,6 +39,10 @@ type LogListPageProps = {
 	logger: Pick<Logger, 'log'>;
 	/** ログのエクスポート処理（FR-040）。指定した場合は一覧の下にエクスポート操作を表示する */
 	exporter?: LogExporter;
+	/** ログの手動削除（FR-042）。指定した場合は一覧の下に削除操作を表示する */
+	deleter?: Pick<LogDeletionService, 'deleteLogs'>;
+	/** ログ削除に使う追加認証の要求。省略時は認証が必要な旨だけを表示する */
+	requestDeletionAuthorization?: RequestLogDeletionAuthorization;
 	pageSize?: number;
 	/** 表示に使うタイムゾーン。省略時はブラウザのローカルタイムゾーン */
 	timeZone?: string;
@@ -51,6 +60,8 @@ export function LogListPage({
 	source,
 	logger,
 	exporter,
+	deleter,
+	requestDeletionAuthorization,
 	pageSize = DEFAULT_PAGE_SIZE,
 	timeZone,
 	copyText,
@@ -209,6 +220,15 @@ export function LogListPage({
 			</nav>
 
 			{exporter !== undefined && <LogExportPanel exporter={exporter} filter={exportFilter} />}
+
+			{deleter !== undefined && (
+				<LogDeletionPanel
+					deleter={deleter}
+					requestAuthorization={requestDeletionAuthorization}
+					onDeleted={reload}
+					timeZone={timeZone}
+				/>
+			)}
 		</section>
 	);
 }
