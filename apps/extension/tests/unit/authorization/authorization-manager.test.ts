@@ -2,6 +2,7 @@ import {
 	createAuthorizationManager,
 	GRANT_RETENTION_MS,
 	GRANT_TTL_MS,
+	type GrantRevocationScope,
 } from '@/src/authorization/authorization-manager';
 import type { GrantBinding } from '@/src/authorization/grant-binding';
 import { AppError } from '@/src/errors/app-error';
@@ -242,24 +243,37 @@ describe('createAuthorizationManager: 消費', () => {
 		['対象リソース集合の変更', { resourceIds: ['file-a'] }],
 		['操作スナップショットの変更', { targetSnapshotHash: 'hash-2' }],
 		['保護設定リビジョンの変更', { policyRevision: 4 }],
-	])('%s では GRANT_MISMATCH を返し、許可は未消費のまま残る', async (_label, patch) => {
-		const ctx = setup();
-		const grant = await issueOk(ctx);
+	])(
+		'%s では GRANT_MISMATCH を返し、許可を失効させる（FR-015、AC-024・025）',
+		async (_label, patch) => {
+			const ctx = setup();
+			const grant = await issueOk(ctx);
 
-		expect(await ctx.manager.consume(grant.id, { ...binding, ...patch })).toEqual({
-			ok: false,
-			errorCode: 'GRANT_MISMATCH',
-		});
-		const mismatchedField = Object.keys(patch)[0];
-		expect(ctx.sink.entries.at(-1)).toMatchObject({
-			event: 'grant.consume_rejected',
-			category: 'AUTHORIZATION',
-			errorCode: 'GRANT_MISMATCH',
-			context: { mismatchedFields: [mismatchedField] },
-		});
-		// 本来の操作では引き続き消費できる
-		expect((await ctx.manager.consume(grant.id, binding)).ok).toBe(true);
-	});
+			expect(await ctx.manager.consume(grant.id, { ...binding, ...patch })).toEqual({
+				ok: false,
+				errorCode: 'GRANT_MISMATCH',
+			});
+			const mismatchedField = Object.keys(patch)[0];
+			expect(ctx.sink.entries.at(-2)).toMatchObject({
+				event: 'grant.revoked',
+				context: { grantId: grant.id, revocationReason: 'CONTEXT_CHANGED' },
+			});
+			expect(ctx.sink.entries.at(-1)).toMatchObject({
+				event: 'grant.consume_rejected',
+				category: 'AUTHORIZATION',
+				errorCode: 'GRANT_MISMATCH',
+				context: { mismatchedFields: [mismatchedField] },
+			});
+			// 失効した許可は本来の操作でも消費できない（再認証が必要）
+			expect(await ctx.manager.consume(grant.id, binding)).toEqual({
+				ok: false,
+				errorCode: 'GRANT_EXPIRED',
+			});
+			expect(ctx.sink.entries.at(-1)).toMatchObject({
+				context: { reason: 'revoked:CONTEXT_CHANGED' },
+			});
+		},
+	);
 
 	it('入力が不正な場合は GRANT_MISMATCH を返す', async () => {
 		const ctx = setup();
@@ -273,6 +287,12 @@ describe('createAuthorizationManager: 消費', () => {
 			errorCode: 'GRANT_MISMATCH',
 		});
 		expect(ctx.sink.entries.at(-1)).toMatchObject({ context: { reason: 'invalid_input' } });
+		expect(ctx.sink.entries.at(-2)).toMatchObject({
+			event: 'grant.revoked',
+			context: { grantId: grant.id, revocationReason: 'VERIFICATION_FAILED' },
+		});
+		// 検証に失敗した許可は失効し、正しい入力でも消費できない（FR-015）
+		expect((await ctx.manager.consume(grant.id, binding)).ok).toBe(false);
 	});
 
 	it('存在しない許可は GRANT_MISMATCH を返す', async () => {
@@ -378,5 +398,95 @@ describe('createAuthorizationManager: メモリ上の保持', () => {
 			ok: false,
 			errorCode: 'GRANT_MISMATCH',
 		});
+	});
+});
+
+describe('createAuthorizationManager: 失効', () => {
+	const otherBinding: GrantBinding = {
+		...binding,
+		accountId: 'account-2',
+		tabId: 8,
+		operationId: uuid(9010),
+		policyRevision: 4,
+	};
+
+	it.each<[string, GrantRevocationScope]>([
+		['許可 ID', { kind: 'grant', grantId: uuid(5001) }],
+		['タブ', { kind: 'tab', tabId: 7 }],
+		['アカウント', { kind: 'account', accountId: 'account-1' }],
+		['操作', { kind: 'operation', operationId: uuid(9001) }],
+		['保護設定リビジョン', { kind: 'policy_revision_other_than', revision: 4 }],
+	])('%s を指定すると該当する許可だけを失効させ、理由を記録する', async (_label, scope) => {
+		const ctx = setup();
+		const target = await issueOk(ctx);
+		const other = await issueOk(ctx, otherBinding);
+
+		const result = await ctx.manager.revoke(scope, 'CONTEXT_CHANGED');
+		expect(result).toEqual({ revokedGrantIds: [target.id] });
+		expect(ctx.sink.entries.at(-1)).toMatchObject({
+			event: 'grant.revoked',
+			category: 'AUTHORIZATION',
+			result: 'SUCCESS',
+			operationId: binding.operationId,
+			context: {
+				grantId: target.id,
+				revocationReason: 'CONTEXT_CHANGED',
+				revocationScope: scope.kind,
+			},
+		});
+
+		expect(await ctx.manager.consume(target.id, binding)).toEqual({
+			ok: false,
+			errorCode: 'GRANT_EXPIRED',
+		});
+		expect((await ctx.manager.consume(other.id, otherBinding)).ok).toBe(true);
+	});
+
+	it('all を指定するとすべての未消費の許可を失効させる', async () => {
+		const ctx = setup();
+		const a = await issueOk(ctx);
+		const b = await issueOk(ctx, otherBinding);
+		const result = await ctx.manager.revoke({ kind: 'all' }, 'LOG_PERSIST_FAILED');
+		expect(result.revokedGrantIds).toEqual([a.id, b.id]);
+	});
+
+	it('消費済み・期限切れ・失効済みの許可は対象にせず、ログも残さない', async () => {
+		const ctx = setup();
+		const consumed = await issueOk(ctx);
+		await ctx.manager.consume(consumed.id, binding);
+		await issueOk(ctx, otherBinding);
+		ctx.advance(GRANT_TTL_MS);
+
+		const before = ctx.sink.entries.length;
+		expect(await ctx.manager.revoke({ kind: 'all' }, 'TAB_CLOSED')).toEqual({
+			revokedGrantIds: [],
+		});
+		expect(ctx.sink.entries).toHaveLength(before);
+
+		const fresh = await issueOk(ctx, { ...binding, operationId: uuid(9011) });
+		await ctx.manager.revoke({ kind: 'grant', grantId: fresh.id }, 'TAB_CLOSED');
+		expect(
+			await ctx.manager.revoke({ kind: 'grant', grantId: fresh.id }, 'PAGE_NAVIGATED'),
+		).toEqual({ revokedGrantIds: [] });
+	});
+
+	it('失効は呼び出した時点で確定し、同時に消費しようとしても成功しない', async () => {
+		const ctx = setup();
+		const grant = await issueOk(ctx);
+		const revoking = ctx.manager.revoke({ kind: 'tab', tabId: 7 }, 'TAB_CLOSED');
+		const consuming = ctx.manager.consume(grant.id, binding);
+		await revoking;
+		expect((await consuming).ok).toBe(false);
+	});
+
+	it('失効ログを永続化できなくても失効は取り消されない', async () => {
+		const ctx = setup();
+		const grant = await issueOk(ctx);
+		ctx.sink.failing = true;
+		expect(await ctx.manager.revoke({ kind: 'all' }, 'TAB_CLOSED')).toEqual({
+			revokedGrantIds: [grant.id],
+		});
+		ctx.sink.failing = false;
+		expect((await ctx.manager.consume(grant.id, binding)).ok).toBe(false);
 	});
 });
