@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 import { I18nProvider } from '@/src/components/i18n-provider';
+import type { RequestLogDeletionAuthorization } from '@/src/components/log-deletion-panel';
 import { LogListPage } from '@/src/components/log-list-page';
 import type { Locale } from '@/src/i18n/locale';
 import { IndexedDbLogQuery } from '@/src/logging/indexed-db-log-query';
@@ -9,6 +10,7 @@ import { createLogDatabase } from '@/src/logging/log-database';
 import type { LogExporter, LogExportRequest } from '@/src/logging/log-export';
 import type { LogQuerySource } from '@/src/logging/log-query';
 import { createLogger, type Logger } from '@/src/logging/logger';
+import type { LogDeletionService } from '@/src/operations/log-deletion';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,9 +35,18 @@ function renderPage(
 	{
 		logger = createFakeLogger(),
 		exporter,
+		deleter,
+		requestDeletionAuthorization,
 		pageSize = 50,
 		locale = 'ja',
-	}: { logger?: LogFn; exporter?: LogExporter; pageSize?: number; locale?: Locale } = {},
+	}: {
+		logger?: LogFn;
+		exporter?: LogExporter;
+		deleter?: Pick<LogDeletionService, 'deleteLogs'>;
+		requestDeletionAuthorization?: RequestLogDeletionAuthorization;
+		pageSize?: number;
+		locale?: Locale;
+	} = {},
 ) {
 	return render(
 		<I18nProvider locale={locale}>
@@ -43,6 +54,8 @@ function renderPage(
 				source={source}
 				logger={logger}
 				exporter={exporter}
+				deleter={deleter}
+				requestDeletionAuthorization={requestDeletionAuthorization}
 				pageSize={pageSize}
 				timeZone="Asia/Tokyo"
 			/>
@@ -354,6 +367,47 @@ describe('ログ一覧画面（UI-010）', () => {
 			renderPage(new FakeLogQuerySource([logEntry(1)]));
 			await screen.findByRole('table');
 			expect(screen.queryByRole('button', { name: '絞り込み条件で出力' })).toBeNull();
+		});
+	});
+
+	describe('ログ削除との連携（FR-042）', () => {
+		it('追加認証を経て削除した後、一覧を再読み込みする', async () => {
+			const user = userEvent.setup();
+			const source = new FakeLogQuerySource([logEntry(1), logEntry(2)]);
+			const deleteLogs = vi.fn<LogDeletionService['deleteLogs']>(async (request) => {
+				if (request.authorization === null) {
+					return {
+						status: 'auth_required',
+						scope: { accountId: 'extension-settings', resourceIds: ['settings:DELETE_LOGS'] },
+					};
+				}
+				source.entries = [];
+				return {
+					status: 'deleted',
+					range: { from: null, to: null },
+					deletedCount: 2,
+					executedAt: '2026-06-01T00:00:00.000Z',
+				};
+			});
+			renderPage(source, {
+				deleter: { deleteLogs },
+				requestDeletionAuthorization: () =>
+					Promise.resolve({ grantId: 'grant-1', binding: { operation: 'DELETE_LOGS' } }),
+			});
+			await screen.findByRole('table');
+
+			await user.click(screen.getByRole('button', { name: /ログを削除/ }));
+			await user.click(screen.getByRole('button', { name: /削除を実行/ }));
+
+			expect(await screen.findByText('2 件のログを削除しました。')).toBeTruthy();
+			expect(await screen.findByText('条件に一致するログはありません。')).toBeTruthy();
+			expect(deleteLogs).toHaveBeenCalledTimes(2);
+		});
+
+		it('削除処理を渡さない場合は削除操作を表示しない', async () => {
+			renderPage(new FakeLogQuerySource([logEntry(1)]));
+			await screen.findByRole('table');
+			expect(screen.queryByRole('button', { name: /ログを削除/ })).toBeNull();
 		});
 	});
 
