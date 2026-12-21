@@ -1,0 +1,10 @@
+node_modules
+.wxt
+.output
+coverage
+dist
+pnpm-lock.yaml
+.claude
+.agents
+# 文書（Markdown）は整形対象外
+*.md

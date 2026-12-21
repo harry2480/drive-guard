@@ -6,8 +6,8 @@
 		"dev": "pnpm --filter extension dev",
 		"build": "pnpm --filter extension build",
 		"zip": "pnpm --filter extension zip",
-		"lint": "biome check .",
-		"lint:fix": "biome check --write .",
+		"lint": "eslint . && prettier --check .",
+		"lint:fix": "eslint . --fix && prettier --write .",
 		"typecheck": "pnpm --filter extension typecheck",
 		"verify": "pnpm lint && pnpm typecheck && pnpm test:unit && pnpm depcruise",
 		"test:unit": "pnpm --filter extension test:unit",
@@ -22,11 +22,23 @@
 		"pre-push": "pnpm verify"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^1.9",
+		"@eslint/js": "^10.0.1",
+		"eslint": "^10.17.0",
+		"eslint-config-prettier": "^10.2.0",
+		"eslint-plugin-react-hooks": "^7.1.1",
+		"globals": "^17.15.0",
+		"jiti": "^2.7.0",
 		"knip": "^6.56.2",
-		"simple-git-hooks": "^2.14.0"
+		"prettier": "^3.10.3",
+		"simple-git-hooks": "^2.14.0",
+		"typescript": "~6.0.3",
+		"typescript-eslint": "^8.76.0"
 	},
 	"pnpm": {
-		"onlyBuiltDependencies": ["@biomejs/biome", "esbuild", "simple-git-hooks", "spawn-sync"]
+		"onlyBuiltDependencies": [
+			"esbuild",
+			"simple-git-hooks",
+			"spawn-sync"
+		]
 	}
 }
