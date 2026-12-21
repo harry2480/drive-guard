@@ -1,4 +1,8 @@
 import { browser } from 'wxt/browser';
+import {
+	createLogPersistenceEventRelay,
+	startExtensionState,
+} from '@/src/extension-state/start-extension-state';
 import { installLoggerErrorCapture, reportUnloggedError } from '@/src/logging/global-error-handler';
 import { createLogDatabase } from '@/src/logging/log-database';
 import { createLogger } from '@/src/logging/logger';
@@ -11,6 +15,7 @@ import { CONTENT_SCRIPT_ORIGINS } from '@/src/messaging/verify-sender';
 import { createOperationRecordManager } from '@/src/operations/operation-record-manager';
 import { createDataDatabase } from '@/src/storage/data-database';
 import { createDataStore } from '@/src/storage/data-store';
+import { createChromeLocalStorage } from '@/src/storage/key-value-storage';
 import { createStorageLog } from '@/src/storage/storage-log';
 
 export default defineBackground(() => {
@@ -33,7 +38,8 @@ export default defineBackground(() => {
 	});
 
 	// 容量上限接近時のローテーションが効く sink を、保存失敗時の制御（FR-044）で包む。
-	// 拡張機能状態（DEGRADED・ERROR）への反映は状態管理の Issue（#50）で行う
+	// 保存失敗・復旧のイベントは拡張機能状態（DEGRADED・ERROR、要件 13.3）に反映する
+	const logPersistenceEvents = createLogPersistenceEventRelay();
 	const sink = new ResilientLogSink({
 		primary: rotation.sink,
 		now: Date.now,
@@ -41,10 +47,19 @@ export default defineBackground(() => {
 			if (event.type === 'LOG_PERSISTENCE_FAILED') {
 				console.error('[LOG_PERSIST_FAILED] ログを永続化できません', event.reason);
 			}
+			logPersistenceEvents.onEvent(event);
 		},
 	});
 	const createModuleLogger = (module: string) =>
 		createLogger({ module, sink, extensionVersion, now: Date.now, generateId });
+
+	// 拡張機能の状態管理とバッジ表示（要件 13.3・13.4）
+	startExtensionState({
+		action: browser.action,
+		storage: createChromeLocalStorage(),
+		createLogger: createModuleLogger,
+		relay: logPersistenceEvents,
+	});
 	const logger = createModuleLogger('background');
 
 	// 未処理例外・未処理 Promise Rejection を記録する（AC-046）
