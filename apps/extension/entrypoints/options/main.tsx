@@ -1,5 +1,8 @@
 import { AuthRecoverySettings } from '@/src/components/auth-recovery-settings';
+import { DiagnosticsPage } from '@/src/components/diagnostics-page';
 import { ExtensionPage } from '@/src/components/extension-page';
+import { collectBrowserEnvironment } from '@/src/diagnostics/browser-environment';
+import { createExtensionPageDiagnostics } from '@/src/diagnostics/create-extension-page-diagnostics';
 import { installLoggerErrorCapture } from '@/src/logging/global-error-handler';
 import { createPersistentLogger } from '@/src/logging/persistent-logger';
 import { GeneralSettingsPage } from '@/src/components/general-settings-page';
@@ -10,7 +13,11 @@ import {
 	createNotificationStore,
 	subscribeNotificationChanges,
 } from '@/src/notifications/notification-store';
-import { createChromeSessionStorage } from '@/src/storage/key-value-storage';
+import {
+	createChromeLocalStorage,
+	createChromeSessionStorage,
+} from '@/src/storage/key-value-storage';
+import { createSettingsStore } from '@/src/storage/settings-store';
 import { ProtectionSettingsTransferPanel } from '@/src/components/protection-settings-transfer-panel';
 import { createPageProtectionSettingsTransfer } from '@/src/operations/create-page-protection-settings-transfer';
 import { ProtectedResourcesPage } from '@/src/components/protected-resources-page';
@@ -93,6 +100,29 @@ const protectedResourceGateway = createProtectedResourceGateway({
 	changes: null,
 });
 
+// 診断（UI-013）。Drive の実画面を使う項目は Drive Adapter の実装後に driveAdapter で接続する
+const chromeLocalStorage = createChromeLocalStorage();
+const diagnostics = createExtensionPageDiagnostics({
+	extensionVersion: browser.runtime.getManifest().version,
+	environment: collectBrowserEnvironment(globalThis, browser.storage?.local !== undefined),
+	storage: chromeLocalStorage,
+	settingsStore: createSettingsStore({
+		storage: chromeLocalStorage,
+		storageLog: createStorageLog(logger),
+	}),
+	dataStore,
+	logStore: logSink,
+	logger: createLogger({
+		module: 'diagnostics',
+		sink: logSink,
+		extensionVersion: browser.runtime.getManifest().version,
+		now: () => Date.now(),
+		generateId: () => crypto.randomUUID(),
+	}),
+	now: () => Date.now(),
+	generateId: () => crypto.randomUUID(),
+});
+
 // 一般設定の永続化は設定ストア（#29）で chrome.storage.local 実装に差し替える
 createRoot(root).render(
 	<StrictMode>
@@ -103,6 +133,7 @@ createRoot(root).render(
 			<ProtectedResourcesPage gateway={protectedResourceGateway} logger={logger} />
 			<LogListPage source={logQuery} logger={logger} exporter={logExporter} />
 			<ProtectionSettingsTransferPanel transfer={createPageProtectionSettingsTransfer(logger)} />
+			<DiagnosticsPage runner={diagnostics} />
 		</ExtensionPage>
 	</StrictMode>,
 );
