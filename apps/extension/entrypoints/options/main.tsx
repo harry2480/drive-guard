@@ -1,3 +1,4 @@
+import { AuthRecoverySettings } from '@/src/components/auth-recovery-settings';
 import { ExtensionPage } from '@/src/components/extension-page';
 import { installLoggerErrorCapture } from '@/src/logging/global-error-handler';
 import { createPersistentLogger } from '@/src/logging/persistent-logger';
@@ -9,6 +10,7 @@ import { IndexedDbLogStore } from '@/src/logging/indexed-db-log-store';
 import { createLogDatabase } from '@/src/logging/log-database';
 import { createLogExporter } from '@/src/logging/log-export';
 import { createLogger } from '@/src/logging/logger';
+import { createAuthSettingsRuntime } from '@/src/operations/create-auth-settings-runtime';
 import { createInMemoryGeneralSettingsStore } from '@/src/storage/in-memory-general-settings-store';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -39,6 +41,19 @@ const logger = createLogger({
 	now: () => Date.now(),
 	generateId: () => crypto.randomUUID(),
 });
+// 認証設定・リカバリー（UI-008・UI-009）。パスワード等はこのページ内だけで扱う
+const logSink = new IndexedDbLogStore(logDatabase);
+const authSettings = createAuthSettingsRuntime({
+	sink: logSink,
+	extensionVersion: browser.runtime.getManifest().version,
+});
+const authSettingsLogger = createLogger({
+	module: 'ui.auth_settings',
+	sink: logSink,
+	extensionVersion: browser.runtime.getManifest().version,
+	now: () => Date.now(),
+	generateId: () => crypto.randomUUID(),
+});
 const logExporter = createLogExporter({
 	readBatches: createIndexedDbLogBatchReader(logDatabase),
 	logger,
@@ -50,6 +65,7 @@ createRoot(root).render(
 	<StrictMode>
 		<ExtensionPage store={createInMemoryGeneralSettingsStore()} titleKey="page.options.title">
 			<GeneralSettingsPage />
+			<AuthRecoverySettings service={authSettings} logger={authSettingsLogger} />
 			<LogListPage source={logQuery} logger={logger} exporter={logExporter} />
 		</ExtensionPage>
 	</StrictMode>,
