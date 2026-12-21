@@ -1,21 +1,80 @@
 import { browser } from 'wxt/browser';
+import { installLoggerErrorCapture, reportUnloggedError } from '@/src/logging/global-error-handler';
 import { createLogDatabase } from '@/src/logging/log-database';
+import { createLogger } from '@/src/logging/logger';
+import { ResilientLogSink } from '@/src/logging/resilient-log-sink';
 import { startLogRotation } from '@/src/logging/start-log-rotation';
+import { createErrorReportHandler } from '@/src/messaging/error-report';
+import { createMessageReceiver } from '@/src/messaging/message-receiver';
+import { listenForMessages } from '@/src/messaging/runtime-messaging';
+import { CONTENT_SCRIPT_ORIGINS } from '@/src/messaging/verify-sender';
+import { createOperationRecordManager } from '@/src/operations/operation-record-manager';
+import { createDataDatabase } from '@/src/storage/data-database';
+import { createDataStore } from '@/src/storage/data-store';
+import { createStorageLog } from '@/src/storage/storage-log';
 
 export default defineBackground(() => {
+	const extensionVersion = browser.runtime.getManifest().version;
+	const generateId = () => crypto.randomUUID();
+
 	// ログローテーション（起動時・定期実行・容量上限接近時、要件 FR-036）。
 	// イベントリスナーは Service Worker の起動直後に同期的に登録する
-	startLogRotation({
+	const rotation = startLogRotation({
 		db: createLogDatabase(),
 		alarms: browser.alarms,
 		runtime: browser.runtime,
-		extensionVersion: browser.runtime.getManifest().version,
+		extensionVersion,
 		now: Date.now,
-		generateId: () => crypto.randomUUID(),
+		generateId,
 		onError: (error) => {
 			// 失敗は Logger にも記録を試みる。記録自体の失敗も含めてここで通知する
 			console.error('[LOG_ROTATION_FAILED] ログローテーションに失敗しました', error);
 		},
 	});
-	// 削除操作の判定・認証許可の管理は以降の Issue で実装する
+
+	// 容量上限接近時のローテーションが効く sink を、保存失敗時の制御（FR-044）で包む。
+	// 拡張機能状態（DEGRADED・ERROR）への反映は状態管理の Issue（#50）で行う
+	const sink = new ResilientLogSink({
+		primary: rotation.sink,
+		now: Date.now,
+		onEvent: (event) => {
+			if (event.type === 'LOG_PERSISTENCE_FAILED') {
+				console.error('[LOG_PERSIST_FAILED] ログを永続化できません', event.reason);
+			}
+		},
+	});
+	const createModuleLogger = (module: string) =>
+		createLogger({ module, sink, extensionVersion, now: Date.now, generateId });
+	const logger = createModuleLogger('background');
+
+	// 未処理例外・未処理 Promise Rejection を記録する（AC-046）
+	installLoggerErrorCapture({ target: self, logger, executionContext: 'service-worker' });
+
+	// Content Script で捕捉した未処理エラーを受け取って記録する。
+	// 削除操作の判定・認証許可の管理は以降の Issue でハンドラーを追加する
+	listenForMessages(
+		browser.runtime,
+		createMessageReceiver({
+			policy: { extensionId: browser.runtime.id, allowedOrigins: CONTENT_SCRIPT_ORIGINS },
+			logger,
+			handlers: { ERROR_REPORT: createErrorReportHandler(logger) },
+		}),
+		(error) => reportUnloggedError(error, null),
+	);
+
+	// 前回実行時に完了しなかった処理を中断として記録する（AC-047）
+	const store = createDataStore({
+		db: createDataDatabase(),
+		storageLog: createStorageLog(createModuleLogger('storage')),
+	});
+	const operationRecords = createOperationRecordManager({
+		store,
+		logger,
+		now: Date.now,
+		generateId,
+	});
+	store
+		.open()
+		.then(() => operationRecords.recoverInterrupted())
+		.catch((error: unknown) => reportUnloggedError(error, null));
 });

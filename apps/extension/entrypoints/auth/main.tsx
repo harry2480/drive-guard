@@ -1,8 +1,20 @@
 import { ExtensionPage } from '@/src/components/extension-page';
+import { installLoggerErrorCapture } from '@/src/logging/global-error-handler';
+import { createPersistentLogger } from '@/src/logging/persistent-logger';
 import { createInMemoryGeneralSettingsStore } from '@/src/storage/in-memory-general-settings-store';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/src/assets/tailwind.css';
+
+// 未処理例外・未処理 Promise Rejection を記録する（AC-046）
+installLoggerErrorCapture({
+	target: window,
+	logger: createPersistentLogger({
+		module: 'auth',
+		extensionVersion: browser.runtime.getManifest().version,
+	}),
+	executionContext: 'extension-page',
+});
 
 const root = document.getElementById('root');
 if (!root) {
