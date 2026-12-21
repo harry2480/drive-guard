@@ -23,6 +23,7 @@
 		"@vitest/coverage-v8": "^5.1.2",
 		"@wxt-dev/module-react": "^1.2.2",
 		"dependency-cruiser": "^18.9.1",
+		"fake-indexeddb": "^6.2.9",
 		"happy-dom": "^21.0.4",
 		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
@@ -31,6 +32,7 @@
 		"wxt": "^0.21.5"
 	},
 	"dependencies": {
+		"dexie": "^4.4.7",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"zod": "^4.6.7"
