@@ -10,10 +10,11 @@ import type {
  *
  * 「操作を許可した」ことと「Drive 上で操作が完了した」ことを区別し、十分な証拠がない結果を成功にしない。
  * - 同じドキュメントから、許可したすべての対象について成功が報告された場合だけ COMPLETED とする
+ *   （報告上の成功。最終結果は operation-result-verification.ts で Drive 上の観測から確認する）
  * - 失敗・キャンセルの報告はそのまま記録する
  * - それ以外（対象の不足・別ドキュメント・確認不能などの報告）は UNKNOWN（OPERATION_RESULT_UNKNOWN）とする
  *
- * 画面の変化や trashed 情報による詳しい確認は結果確認処理（#49）で行う。副作用のない純粋関数。
+ * 画面の変化や trashed 情報による確認は operation-result-verification.ts で行う。副作用のない純粋関数。
  */
 
 /** 実行結果の確認方法（FR-027） */

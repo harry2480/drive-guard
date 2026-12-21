@@ -18,6 +18,10 @@ import {
 	isTerminalOperationStatus,
 	type OperationRecordManager,
 } from '@/src/operations/operation-record-manager';
+import {
+	createOperationResultVerifier,
+	type ResultObservationRequest,
+} from '@/src/operations/operation-result-verifier';
 import type { OperationStatus } from '@/src/schemas/enums';
 import type { OperationRecord } from '@/src/schemas/operation-record';
 import type { ProtectedResource } from '@/src/schemas/protected-resource';
@@ -111,6 +115,8 @@ type SetupOptions = {
 	listRules?: () => Promise<ProtectedResource[]>;
 	evaluationTimeoutMs?: number;
 	verify?: () => Promise<RateLimitedPasswordVerifyResult>;
+	/** 実行結果の確認手段。省略時は対象が trashed になったことを観測する */
+	observe?: (request: ResultObservationRequest, observedAt: string) => Promise<unknown>;
 };
 
 const setup = (options: SetupOptions = {}) => {
@@ -144,6 +150,20 @@ const setup = (options: SetupOptions = {}) => {
 	const openAuthPage = vi.fn(async () => undefined);
 	const loadProtectionRevision = vi.fn(async () => state.revision);
 	const onError = vi.fn();
+	const observe = vi.fn(
+		(request: ResultObservationRequest) =>
+			options.observe?.(request, new Date(time).toISOString()) ??
+			Promise.resolve({
+				status: 'OBSERVED',
+				accountId: ACCOUNT_ID,
+				evidence: request.resourceIds.map((resourceId) => ({
+					resourceId,
+					kind: 'TRASHED_STATE',
+					trashed: true,
+					observedAt: new Date(time).toISOString(),
+				})),
+			}),
+	);
 	const orchestrator = createOperationOrchestrator({
 		records: fake.records,
 		accountManager: {
@@ -165,6 +185,7 @@ const setup = (options: SetupOptions = {}) => {
 		authorizationManager,
 		passwordVerifier: { verify },
 		openAuthPage,
+		resultVerifier: createOperationResultVerifier({ observer: { observe }, timeoutMs: 5_000 }),
 		getLogHealth: () => state.health,
 		logger,
 		now: () => time,
@@ -232,6 +253,7 @@ const setup = (options: SetupOptions = {}) => {
 		openAuthPage,
 		loadProtectionRevision,
 		onError,
+		observe,
 		advance,
 		evaluate,
 		execute,
@@ -306,6 +328,8 @@ describe('createOperationOrchestrator', () => {
 				executionResult: 'FAILURE',
 				verificationMethod: 'CONTENT_SCRIPT_REPORT',
 			});
+			// 失敗の報告では Drive 上の確認を行わない
+			expect(t.observe).not.toHaveBeenCalled();
 		});
 
 		it('結果の報告がないまま待ち時間を過ぎたら確認不能（UNKNOWN）にする', async () => {
@@ -317,6 +341,99 @@ describe('createOperationOrchestrator', () => {
 			expect(t.fake.onlyResult()).toEqual({ status: 'UNKNOWN', result: 'UNKNOWN' });
 			expect(t.completedLog()).toMatchObject({ errorCode: 'OPERATION_RESULT_UNKNOWN' });
 			await expect(t.report('SUCCESS')).resolves.toEqual({ recorded: false });
+		});
+
+		it('成功の報告を trashed 情報で確認してから完了にし、確認方法を記録する（7.5）', async () => {
+			const t = setup({ rules: [] });
+			await t.evaluate();
+			await t.report('SUCCESS');
+
+			expect(t.observe).toHaveBeenCalledWith(
+				expect.objectContaining({
+					operationId: OPERATION_ID,
+					operation: 'TRASH',
+					accountId: ACCOUNT_ID,
+					resourceIds: ['resource-1'],
+					tabId: SENDER.tabId,
+					documentId: SENDER.documentId,
+				}),
+			);
+			const [verified] = t.events(OPERATION_FLOW_EVENTS.verified);
+			expect(verified).toMatchObject({
+				result: 'SUCCESS',
+				context: {
+					verificationMethod: 'CONTENT_SCRIPT_REPORT+TRASHED_STATE',
+					confirmedResourceIds: ['resource-1'],
+				},
+			});
+			expect(t.completedLog().context).toMatchObject({
+				finalStatus: 'COMPLETED',
+				verificationMethod: 'CONTENT_SCRIPT_REPORT+TRASHED_STATE',
+			});
+		});
+
+		it('確認手段がない場合は成功の報告でも UNKNOWN として記録する（AC-048）', async () => {
+			const t = setup({
+				rules: [],
+				observe: async () => ({ status: 'UNAVAILABLE', reason: 'DRIVE_ADAPTER_NOT_AVAILABLE' }),
+			});
+			await t.evaluate();
+			await expect(t.report('SUCCESS')).resolves.toEqual({ recorded: true });
+
+			expect(t.fake.only().slice(-2)).toEqual(['VERIFYING', 'UNKNOWN']);
+			expect(t.fake.onlyResult()).toEqual({ status: 'UNKNOWN', result: 'UNKNOWN' });
+			expect(t.completedLog()).toMatchObject({
+				level: 'WARN',
+				result: 'UNKNOWN',
+				errorCode: 'OPERATION_RESULT_UNKNOWN',
+				context: {
+					finalStatus: 'UNKNOWN',
+					permitted: true,
+					executionResult: 'SUCCESS',
+					verificationMethod: 'CONTENT_SCRIPT_REPORT+OBSERVATION_UNAVAILABLE',
+				},
+			});
+		});
+
+		it('許可前の古い観測では完了にしない', async () => {
+			const t = setup({
+				rules: [],
+				observe: async (request) => ({
+					status: 'OBSERVED',
+					accountId: ACCOUNT_ID,
+					evidence: request.resourceIds.map((resourceId) => ({
+						resourceId,
+						kind: 'TRASHED_STATE',
+						trashed: true,
+						observedAt: new Date(T0 - 1).toISOString(),
+					})),
+				}),
+			});
+			await t.evaluate();
+			await t.report('SUCCESS');
+
+			expect(t.fake.onlyResult()).toEqual({ status: 'UNKNOWN', result: 'UNKNOWN' });
+		});
+
+		it('確認手段の失敗は記録したうえで UNKNOWN にし、FAILED や成功にしない', async () => {
+			const t = setup({
+				rules: [],
+				observe: async () => {
+					throw new AppError('OPERATION_RESULT_UNKNOWN', 'adapter failed');
+				},
+			});
+			await t.evaluate();
+			await expect(t.report('SUCCESS')).resolves.toEqual({ recorded: true });
+
+			expect(t.fake.onlyResult()).toEqual({ status: 'UNKNOWN', result: 'UNKNOWN' });
+			const [verified] = t.events(OPERATION_FLOW_EVENTS.verified);
+			expect(verified).toMatchObject({
+				level: 'WARN',
+				result: 'UNKNOWN',
+				errorCode: 'OPERATION_RESULT_UNKNOWN',
+				context: { verificationMethod: 'CONTENT_SCRIPT_REPORT+OBSERVATION_ERROR' },
+			});
+			expect(verified?.errorMessage).toContain('adapter failed');
 		});
 
 		it('別のタブからの結果報告は記録しない', async () => {
