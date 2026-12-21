@@ -217,6 +217,16 @@ const ja = {
 	'logs.trace.current': '表示中のログ',
 	'error.title': 'エラーが発生しました',
 	'error.codeLabel': 'エラーコード',
+	'notifications.title': 'エラー・警告',
+	'notifications.loading': 'エラー・警告を読み込んでいます…',
+	'notifications.loadFailed': 'エラー・警告の一覧を表示できません。画面を開き直してください。',
+	'notifications.empty': '未解消のエラー・警告はありません。',
+	'notifications.level.fatal': '重大な警告',
+	'notifications.level.error': 'エラー',
+	'notifications.level.warn': '警告',
+	'notifications.persistent': '保護機能に影響する異常です。原因が解消するまで表示します。',
+	'notifications.occurrences': '同じ原因で {count} 回発生（うち {suppressed} 回は通知を抑制）',
+	'notifications.lastOccurredAt': '最終発生日時',
 } as const;
 
 export type MessageKey = keyof typeof ja;
@@ -434,6 +444,18 @@ const en: Messages = {
 	'logs.trace.current': 'Current log',
 	'error.title': 'An error occurred',
 	'error.codeLabel': 'Error code',
+	'notifications.title': 'Errors and warnings',
+	'notifications.loading': 'Loading errors and warnings…',
+	'notifications.loadFailed': 'Could not show errors and warnings. Please reopen this page.',
+	'notifications.empty': 'There are no unresolved errors or warnings.',
+	'notifications.level.fatal': 'Critical warning',
+	'notifications.level.error': 'Error',
+	'notifications.level.warn': 'Warning',
+	'notifications.persistent':
+		'This problem affects protection. It stays shown until the cause is resolved.',
+	'notifications.occurrences':
+		'Occurred {count} times for the same cause ({suppressed} notifications suppressed)',
+	'notifications.lastOccurredAt': 'Last occurred',
 };
 
 export const MESSAGES: Record<Locale, Messages> = { ja, en };

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ExtensionIssue } from '@/src/extension-state/derive-extension-state';
 import type { BadgeAction } from '@/src/extension-state/extension-badge';
 import {
 	createLogPersistenceEventRelay,
@@ -19,7 +20,7 @@ import { createTestKeyValueStorage } from '../helpers/storage-test-setup';
 let dbCount = 0;
 
 /** background.ts と同じく、1つの ResilientLogSink を共有して組み立てる */
-const start = () => {
+const start = (onIssuesChanged?: (issues: readonly ExtensionIssue[]) => void) => {
 	const texts: string[] = [];
 	const action: BadgeAction = {
 		setBadgeText: vi.fn(({ text }: { text: string }) => {
@@ -48,6 +49,7 @@ const start = () => {
 		storage: createTestKeyValueStorage(),
 		createLogger: createModuleLogger,
 		relay,
+		...(onIssuesChanged === undefined ? {} : { onIssuesChanged }),
 	});
 	return { ...started, texts, logDatabase, createModuleLogger };
 };
@@ -94,6 +96,25 @@ describe('startExtensionState', () => {
 		await manager.whenIdle();
 		expect(manager.getState()).toMatch(/^(DEGRADED|ERROR)$/);
 		expect(texts.at(-1)).toMatch(/^(WARN|ERR)$/);
+	});
+});
+
+describe('startExtensionState の onIssuesChanged（#62）', () => {
+	beforeEach(() => {
+		fakeBrowser.reset();
+	});
+
+	it('異常の一覧の変化を通知管理に渡す', async () => {
+		const received: (readonly ExtensionIssue[])[] = [];
+		const { manager, ready } = start((issues) => received.push(issues));
+		await ready;
+		await manager.reportIssue({
+			source: 'ERROR_NOTIFICATION',
+			severity: 'ERROR',
+			errorCode: 'UNKNOWN_ERROR',
+			reason: 'FATAL',
+		});
+		expect(received).toEqual([[expect.objectContaining({ source: 'ERROR_NOTIFICATION' })]]);
 	});
 });
 

@@ -74,6 +74,11 @@ export type ExtensionStateManagerDependencies = {
 	readonly settingsStore: SettingsStore;
 	readonly badge: BadgeAction;
 	readonly logger: Logger;
+	/**
+	 * 異常の一覧が変わったときに呼ぶ受信側（通知管理、#62）。状態が変わらない場合も呼ぶ。
+	 * 例外を投げてはならない
+	 */
+	readonly onIssuesChanged?: (issues: readonly ExtensionIssue[]) => void;
 };
 
 /** 状態に応じたログレベル（要件 FR-043: ERROR はバッジで通知する異常） */
@@ -86,7 +91,7 @@ const levelFor = (state: ExtensionState): LogLevel => {
 export const createExtensionStateManager = (
 	deps: ExtensionStateManagerDependencies,
 ): ExtensionStateManager => {
-	const { settingsStore, badge, logger } = deps;
+	const { settingsStore, badge, logger, onIssuesChanged } = deps;
 
 	let state: ExtensionState = 'INITIALIZING';
 	let initialized = false;
@@ -112,6 +117,10 @@ export const createExtensionStateManager = (
 	};
 
 	const issueSources = () => [...issues.keys()];
+
+	const notifyIssuesChanged = () => {
+		onIssuesChanged?.([...issues.values()]);
+	};
 
 	/** 状態を表示・保存する。失敗はログに記録し、メモリ上の状態は維持する */
 	const publish = async (next: ExtensionState, trace: TraceContext | null | undefined) => {
@@ -189,6 +198,7 @@ export const createExtensionStateManager = (
 
 	const reportIssueNow = (issue: ExtensionIssue, trace: TraceContext | null | undefined) => {
 		issues.set(issue.source, issue);
+		notifyIssuesChanged();
 		return commit('ISSUE_REPORTED', trace, issue);
 	};
 
@@ -269,6 +279,7 @@ export const createExtensionStateManager = (
 			if (!issues.delete(source)) {
 				return state;
 			}
+			notifyIssuesChanged();
 			return await commit('ISSUE_RESOLVED', trace);
 		});
 

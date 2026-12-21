@@ -1,3 +1,4 @@
+import type { ExtensionIssue } from '@/src/extension-state/derive-extension-state';
 import type { BadgeAction } from '@/src/extension-state/extension-badge';
 import {
 	createExtensionStateManager,
@@ -57,6 +58,8 @@ export type StartExtensionStateDependencies = {
 	readonly createLogger: (module: string) => Logger;
 	/** ResilientLogSink の onEvent から呼ぶ中継 */
 	readonly relay: LogPersistenceEventRelay;
+	/** 異常の一覧が変わったときに呼ぶ受信側（通知管理、#62） */
+	readonly onIssuesChanged?: (issues: readonly ExtensionIssue[]) => void;
 };
 
 export type StartedExtensionState = {
@@ -76,6 +79,7 @@ export const startExtensionState = (
 		settingsStore,
 		badge: deps.action,
 		logger: deps.createLogger('extension-state'),
+		...(deps.onIssuesChanged === undefined ? {} : { onIssuesChanged: deps.onIssuesChanged }),
 	});
 	// 初期化（INITIALIZING の表示と設定の読み込み）を先にキューへ積み、その後に異常を反映する
 	const ready = manager.initialize();

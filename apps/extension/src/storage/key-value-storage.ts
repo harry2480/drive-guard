@@ -21,3 +21,17 @@ export function createChromeLocalStorage(): KeyValueStorage {
 		remove: (keys) => area.remove([...keys]),
 	};
 }
+
+/**
+ * chrome.storage.session の薄いラッパー。ブラウザの終了時に消え、既定では
+ * 拡張機能ページと Service Worker からしか読み書きできない（Content Script には公開しない）。
+ */
+export function createChromeSessionStorage(): KeyValueStorage {
+	const area = browser.storage.session;
+	return {
+		get: (keys) => area.get([...keys]),
+		getAll: () => area.get(null),
+		set: (items) => area.set({ ...items }),
+		remove: (keys) => area.remove([...keys]),
+	};
+}
