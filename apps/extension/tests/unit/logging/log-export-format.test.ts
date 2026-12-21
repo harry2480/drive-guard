@@ -167,4 +167,10 @@ describe('buildLogExportFileName', () => {
 			'drive-guard-logs-filtered-20261221T030405Z.jsonl',
 		);
 	});
+
+	it('匿名化した出力は anonymized を付ける', () => {
+		expect(buildLogExportFileName('json', 'filtered', now, true)).toBe(
+			'drive-guard-logs-filtered-anonymized-20261221T030405Z.json',
+		);
+	});
 });

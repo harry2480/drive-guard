@@ -100,15 +100,16 @@ const pad = (value: number): string => String(value).padStart(2, '0');
 
 /**
  * エクスポートファイル名。日時は UTC（例: `drive-guard-logs-20261221T103000Z.csv`）。
- * 絞り込み条件での出力は `-filtered` を付けて全件出力と区別する。
+ * 絞り込み条件での出力は `-filtered`、匿名化した出力は `-anonymized` を付けて区別する。
  */
 export const buildLogExportFileName = (
 	format: LogExportFormat,
 	scope: 'all' | 'filtered',
 	nowMs: number,
+	anonymized = false,
 ): string => {
 	const date = new Date(nowMs);
 	const stamp = `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`;
-	const suffix = scope === 'filtered' ? '-filtered' : '';
+	const suffix = `${scope === 'filtered' ? '-filtered' : ''}${anonymized ? '-anonymized' : ''}`;
 	return `drive-guard-logs${suffix}-${stamp}.${format}`;
 };
