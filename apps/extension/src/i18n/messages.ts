@@ -1,4 +1,5 @@
 import { AUTH_MESSAGES_EN, AUTH_MESSAGES_JA } from '@/src/i18n/auth-messages';
+import { DIAGNOSTICS_MESSAGES_EN, DIAGNOSTICS_MESSAGES_JA } from '@/src/i18n/diagnostics-messages';
 import type { Locale } from '@/src/i18n/locale';
 import {
 	PROTECTED_RESOURCE_MESSAGES_EN,
@@ -10,6 +11,7 @@ import {
  * `{name}` 形式のプレースホルダーは translate の params で置き換える。
  */
 const ja = {
+	...DIAGNOSTICS_MESSAGES_JA,
 	'app.name': 'Google Drive Guard',
 	'page.popup.title': 'ポップアップ',
 	'page.dashboard.title': 'ダッシュボード',
@@ -270,6 +272,7 @@ export type MessageKey = keyof typeof ja;
 export type Messages = Record<MessageKey, string>;
 
 const en: Messages = {
+	...DIAGNOSTICS_MESSAGES_EN,
 	'app.name': 'Google Drive Guard',
 	'page.popup.title': 'Popup',
 	'page.dashboard.title': 'Dashboard',

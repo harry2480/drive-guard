@@ -1,0 +1,111 @@
+/**
+ * 診断画面（UI-013）の表示文言。messages.ts の ja・en に展開する。
+ * 日本語版を正とし、英語版は同じキーをすべて持つことを型で保証する。
+ */
+export const DIAGNOSTICS_MESSAGES_JA = {
+	'diagnostics.title': '診断',
+	'diagnostics.description':
+		'拡張機能の各機能の動作状態を確認します。診断ではファイルの削除や Google Drive の操作は行いません。',
+	'diagnostics.run': '診断を実行',
+	'diagnostics.running': '診断を実行しています…',
+	'diagnostics.notRun': 'まだ診断を実行していません。',
+	'diagnostics.completed':
+		'診断が完了しました（全体の結果: {status}、処理時間: {durationMs} ms）。',
+	'diagnostics.finishedAt': '最終診断日時: {finishedAt}',
+	'diagnostics.failed': '診断を実行できませんでした。時間をおいてもう一度お試しください。',
+	'diagnostics.column.item': '診断項目',
+	'diagnostics.column.status': '結果',
+	'diagnostics.column.detail': '内容',
+	'diagnostics.column.duration': '処理時間',
+	'diagnostics.durationMs': '{durationMs} ms',
+	'diagnostics.status.PASS': 'PASS（正常）',
+	'diagnostics.status.WARN': 'WARN（注意）',
+	'diagnostics.status.FAIL': 'FAIL（異常）',
+	'diagnostics.status.UNKNOWN': 'UNKNOWN（判定不能）',
+	'diagnostics.item.EXTENSION_VERSION': '拡張機能のバージョン',
+	'diagnostics.item.BROWSER_COMPATIBILITY': 'ブラウザの互換性',
+	'diagnostics.item.CONTENT_SCRIPT': 'Content Script の動作状態',
+	'diagnostics.item.SERVICE_WORKER': 'Service Worker の動作状態',
+	'diagnostics.item.ACCOUNT_IDENTIFICATION': 'アカウント識別状態',
+	'diagnostics.item.PROTECTION_RULES': '保護ルールの整合性',
+	'diagnostics.item.AUTHENTICATOR': '認証器の利用可否',
+	'diagnostics.item.STORAGE': 'ストレージの読み書き',
+	'diagnostics.item.LOG_STORAGE': 'ログ保存状態',
+	'diagnostics.item.UI_ADAPTER': 'UI アダプターの動作状態',
+	'diagnostics.reason.OK': '正常に動作しています。',
+	'diagnostics.reason.NOT_CONNECTED':
+		'Google Drive の画面と連携する機能が未接続のため判定できません。',
+	'diagnostics.reason.TIMEOUT': '制限時間内に結果が得られなかったため判定できません。',
+	'diagnostics.reason.CHECK_FAILED': '確認処理でエラーが発生しました。',
+	'diagnostics.reason.INVALID_RESULT': '確認処理が不正な結果を返しました。',
+	'diagnostics.reason.INVALID_VERSION': 'バージョンの形式が正しくありません。',
+	'diagnostics.reason.MISSING_FEATURES': '動作に必要なブラウザの機能が使えません。',
+	'diagnostics.reason.UNSUPPORTED_BROWSER':
+		'対応ブラウザ（Google Chrome、Brave、Microsoft Edge）と判別できませんでした。',
+	'diagnostics.reason.SETUP_REQUIRED': '初期設定が完了していません。',
+	'diagnostics.reason.STATE_INITIALIZING': 'Service Worker が初期化中です。',
+	'diagnostics.reason.STATE_DEGRADED': '一部の機能に異常があります。ログで詳細を確認してください。',
+	'diagnostics.reason.STATE_ERROR': '重大な異常があります。ログで詳細を確認してください。',
+	'diagnostics.reason.DUPLICATE_RULES': '同じ対象の保護設定が重複しています。',
+	'diagnostics.reason.REVISION_INCONSISTENT': '保護設定とリビジョンが一致していません。',
+	'diagnostics.reason.NO_CREDENTIAL': '追加認証に使う認証情報が登録されていません。',
+	'diagnostics.reason.WEBAUTHN_UNAVAILABLE':
+		'登録済みのパスキー・セキュリティキーをこのブラウザで使えません。',
+	'diagnostics.reason.READ_BACK_MISMATCH': '書き込んだ値を正しく読み戻せませんでした。',
+	'diagnostics.reason.LOG_ROTATION_REQUIRED':
+		'ログの件数または容量が上限に達しています。古いログから削除されます。',
+} as const;
+
+export const DIAGNOSTICS_MESSAGES_EN: Record<keyof typeof DIAGNOSTICS_MESSAGES_JA, string> = {
+	'diagnostics.title': 'Diagnostics',
+	'diagnostics.description':
+		'Checks whether each feature of the extension is working. Diagnostics never delete files or operate Google Drive.',
+	'diagnostics.run': 'Run diagnostics',
+	'diagnostics.running': 'Running diagnostics…',
+	'diagnostics.notRun': 'Diagnostics have not been run yet.',
+	'diagnostics.completed':
+		'Diagnostics completed (overall result: {status}, duration: {durationMs} ms).',
+	'diagnostics.finishedAt': 'Last diagnosed: {finishedAt}',
+	'diagnostics.failed': 'Could not run diagnostics. Please try again later.',
+	'diagnostics.column.item': 'Item',
+	'diagnostics.column.status': 'Result',
+	'diagnostics.column.detail': 'Details',
+	'diagnostics.column.duration': 'Duration',
+	'diagnostics.durationMs': '{durationMs} ms',
+	'diagnostics.status.PASS': 'PASS (OK)',
+	'diagnostics.status.WARN': 'WARN (Attention)',
+	'diagnostics.status.FAIL': 'FAIL (Error)',
+	'diagnostics.status.UNKNOWN': 'UNKNOWN (Undetermined)',
+	'diagnostics.item.EXTENSION_VERSION': 'Extension version',
+	'diagnostics.item.BROWSER_COMPATIBILITY': 'Browser compatibility',
+	'diagnostics.item.CONTENT_SCRIPT': 'Content script status',
+	'diagnostics.item.SERVICE_WORKER': 'Service worker status',
+	'diagnostics.item.ACCOUNT_IDENTIFICATION': 'Account identification',
+	'diagnostics.item.PROTECTION_RULES': 'Protection rule consistency',
+	'diagnostics.item.AUTHENTICATOR': 'Authenticator availability',
+	'diagnostics.item.STORAGE': 'Storage read/write',
+	'diagnostics.item.LOG_STORAGE': 'Log storage status',
+	'diagnostics.item.UI_ADAPTER': 'UI adapter status',
+	'diagnostics.reason.OK': 'Working normally.',
+	'diagnostics.reason.NOT_CONNECTED':
+		'Cannot be determined because the Google Drive page integration is not connected.',
+	'diagnostics.reason.TIMEOUT': 'Cannot be determined because the check did not finish in time.',
+	'diagnostics.reason.CHECK_FAILED': 'An error occurred during the check.',
+	'diagnostics.reason.INVALID_RESULT': 'The check returned an invalid result.',
+	'diagnostics.reason.INVALID_VERSION': 'The version format is invalid.',
+	'diagnostics.reason.MISSING_FEATURES': 'Required browser features are not available.',
+	'diagnostics.reason.UNSUPPORTED_BROWSER':
+		'Could not identify a supported browser (Google Chrome, Brave, Microsoft Edge).',
+	'diagnostics.reason.SETUP_REQUIRED': 'Initial setup is not complete.',
+	'diagnostics.reason.STATE_INITIALIZING': 'The service worker is initializing.',
+	'diagnostics.reason.STATE_DEGRADED': 'Some features have problems. See the logs for details.',
+	'diagnostics.reason.STATE_ERROR': 'A serious problem occurred. See the logs for details.',
+	'diagnostics.reason.DUPLICATE_RULES': 'Protection settings for the same item are duplicated.',
+	'diagnostics.reason.REVISION_INCONSISTENT': 'The protection settings do not match the revision.',
+	'diagnostics.reason.NO_CREDENTIAL': 'No credential for additional authentication is registered.',
+	'diagnostics.reason.WEBAUTHN_UNAVAILABLE':
+		'Registered passkeys or security keys cannot be used in this browser.',
+	'diagnostics.reason.READ_BACK_MISMATCH': 'The written value could not be read back correctly.',
+	'diagnostics.reason.LOG_ROTATION_REQUIRED':
+		'The number or size of logs has reached the limit. The oldest logs will be removed.',
+};
