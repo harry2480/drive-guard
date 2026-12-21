@@ -25,6 +25,18 @@ export default defineConfig(
 		},
 	},
 	{
+		// Phase 0 の実機検証用プローブ（製品に含めない素の JavaScript）
+		files: ['tools/drive-probe/**/*.js'],
+		languageOptions: {
+			sourceType: 'script',
+			globals: { ...globals.browser, ...globals.webextensions },
+		},
+	},
+	{
+		files: ['tools/drive-probe/**/*.mjs'],
+		languageOptions: { globals: globals.node },
+	},
+	{
 		files: ['**/*.cjs'],
 		languageOptions: { sourceType: 'commonjs', globals: globals.node },
 	},

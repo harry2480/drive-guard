@@ -21,3 +21,6 @@ settings.local.json
 .vercel
 .wxt/
 .output/
+
+# 検証プローブのログ（テスト用アカウントのファイル名・IDを含むためコミットしない）
+tools/drive-probe/logs/

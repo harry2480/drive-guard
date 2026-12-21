@@ -1,0 +1,23 @@
+{
+	"manifest_version": 3,
+	"name": "Drive Guard 検証プローブ（Phase 0）",
+	"version": "0.0.9",
+	"description": "Google Drive の削除操作・リソースID・アカウント・祖先フォルダの取得可否を調べる検証専用ツール（#16・#17）。製品には含めない。",
+	"background": {
+		"service_worker": "background.js"
+	},
+	"host_permissions": ["http://127.0.0.1:8765/*"],
+	"content_scripts": [
+		{
+			"matches": ["https://drive.google.com/*"],
+			"js": ["network-observer.js"],
+			"run_at": "document_start",
+			"world": "MAIN"
+		},
+		{
+			"matches": ["https://drive.google.com/*"],
+			"js": ["probe.js"],
+			"run_at": "document_start"
+		}
+	]
+}
