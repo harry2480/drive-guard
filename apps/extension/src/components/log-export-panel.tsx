@@ -9,8 +9,11 @@ import { useState } from 'react';
 
 const LOG_EXPORT_FAILED: ErrorCode = 'LOG_EXPORT_FAILED';
 
-/** 生成したファイルを保存させる。既定はアンカー要素の download 属性によるダウンロード */
-export type SaveLogExportFile = (file: LogExportFile) => void;
+/**
+ * 生成したファイルを保存させる。既定はアンカー要素の download 属性によるダウンロード。
+ * 保護設定のエクスポート（UI-014）でも使うため、ファイル名と内容だけを受け取る
+ */
+export type SaveLogExportFile = (file: Pick<LogExportFile, 'blob' | 'fileName'>) => void;
 
 /** Blob URL を使ってブラウザのダウンロードを開始する。downloads 権限は使わない */
 export const downloadLogExportFile: SaveLogExportFile = (file) => {

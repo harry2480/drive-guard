@@ -11,6 +11,8 @@ import {
 	subscribeNotificationChanges,
 } from '@/src/notifications/notification-store';
 import { createChromeSessionStorage } from '@/src/storage/key-value-storage';
+import { ProtectionSettingsTransferPanel } from '@/src/components/protection-settings-transfer-panel';
+import { createPageProtectionSettingsTransfer } from '@/src/operations/create-page-protection-settings-transfer';
 import { IndexedDbLogQuery } from '@/src/logging/indexed-db-log-query';
 import { createIndexedDbLogBatchReader } from '@/src/logging/indexed-db-log-reader';
 import { IndexedDbLogStore } from '@/src/logging/indexed-db-log-store';
@@ -83,6 +85,7 @@ createRoot(root).render(
 			<GeneralSettingsPage />
 			<AuthRecoverySettings service={authSettings} logger={authSettingsLogger} />
 			<LogListPage source={logQuery} logger={logger} exporter={logExporter} />
+			<ProtectionSettingsTransferPanel transfer={createPageProtectionSettingsTransfer(logger)} />
 		</ExtensionPage>
 	</StrictMode>,
 );

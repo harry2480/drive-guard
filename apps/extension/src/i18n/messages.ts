@@ -137,6 +137,38 @@ const ja = {
 	'logs.delete.authRequired': 'ログの削除には追加認証が必要です。ログは削除していません。',
 	'logs.delete.rejected': 'ログの削除を拒否しました。ログは削除していません。',
 	'logs.delete.failed': 'ログを削除できませんでした。時間をおいてもう一度お試しください。',
+	'transfer.title': '保護設定のインポート・エクスポート',
+	'transfer.export.title': '保護設定のエクスポート',
+	'transfer.export.description':
+		'保護対象の一覧を JSON 形式で保存します。パスワードハッシュ、リカバリーコード、認証器の秘密情報、認証許可は含めません。',
+	'transfer.export.run': '保護設定をエクスポート',
+	'transfer.export.running': '保護設定を出力しています…',
+	'transfer.export.done': '{count} 件の保護対象を {fileName} に出力しました。',
+	'transfer.export.failed': '保護設定を出力できませんでした。時間をおいてもう一度お試しください。',
+	'transfer.import.title': '保護設定のインポート',
+	'transfer.import.description':
+		'エクスポートした JSON ファイルを既存の設定に統合します。既存の保護対象は削除しません。保護範囲を縮小する内容を含む場合は追加認証が必要です。',
+	'transfer.import.fileLabel': 'インポートするファイル',
+	'transfer.import.run': 'インポート',
+	'transfer.import.running': '保護設定をインポートしています…',
+	'transfer.import.done':
+		'インポートしました（追加 {added} 件、保護範囲の変更 {updated} 件、変更なし {unchanged} 件、競合のため未反映 {skipped} 件）。',
+	'transfer.import.failed':
+		'保護設定をインポートできませんでした。設定の一部だけが反映されている可能性があります。保護対象の一覧を確認してください。',
+	'transfer.import.notApplied': 'インポートを適用しませんでした。保護設定は変更していません。',
+	'transfer.import.authRequired.title': '追加認証が必要です',
+	'transfer.import.authRequired.detail':
+		'このファイルは {count} 件の保護対象の保護範囲を縮小するため、インポートを適用していません。追加認証のうえで再度インポートするか、ファイルの内容を確認してください。',
+	'transfer.import.invalid.invalid_json':
+		'JSON として読み込めませんでした。インポートは適用していません。',
+	'transfer.import.invalid.invalid_format':
+		'保護設定のエクスポートファイルではありません。インポートは適用していません。',
+	'transfer.import.invalid.unsupported_version':
+		'対応していないスキーマバージョンのファイルです。インポートは適用していません。',
+	'transfer.import.invalid.invalid_schema':
+		'ファイルに不正な項目が含まれています。インポートは適用していません。',
+	'transfer.import.invalid.too_large':
+		'ファイルが大きすぎます（上限 5 MB）。インポートは適用していません。',
 	'logs.title': 'ログ一覧',
 	'logs.description':
 		'記録されたログを新しい順に表示します。条件を指定して検索・絞り込みできます。',
@@ -366,6 +398,37 @@ const en: Messages = {
 		'Additional authentication is required to delete logs. No logs were deleted.',
 	'logs.delete.rejected': 'Log deletion was rejected. No logs were deleted.',
 	'logs.delete.failed': 'Could not delete logs. Please try again later.',
+	'transfer.title': 'Import and export protection settings',
+	'transfer.export.title': 'Export protection settings',
+	'transfer.export.description':
+		'Saves the list of protected items as JSON. Password hashes, recovery codes, authenticator secrets, and authorizations are not included.',
+	'transfer.export.run': 'Export protection settings',
+	'transfer.export.running': 'Exporting protection settings…',
+	'transfer.export.done': 'Exported {count} protected items to {fileName}.',
+	'transfer.export.failed': 'Could not export protection settings. Please try again later.',
+	'transfer.import.title': 'Import protection settings',
+	'transfer.import.description':
+		'Merges an exported JSON file into the current settings. Existing protected items are not removed. Additional authentication is required if the file reduces protection.',
+	'transfer.import.fileLabel': 'File to import',
+	'transfer.import.run': 'Import',
+	'transfer.import.running': 'Importing protection settings…',
+	'transfer.import.done':
+		'Imported ({added} added, {updated} protection scopes changed, {unchanged} unchanged, {skipped} not applied due to conflicts).',
+	'transfer.import.failed':
+		'Could not import protection settings. Some settings may have been applied. Please check the list of protected items.',
+	'transfer.import.notApplied': 'The import was not applied. Protection settings were not changed.',
+	'transfer.import.authRequired.title': 'Additional authentication required',
+	'transfer.import.authRequired.detail':
+		'This file reduces the protection scope of {count} protected items, so the import was not applied. Authenticate and import again, or check the contents of the file.',
+	'transfer.import.invalid.invalid_json':
+		'The file could not be read as JSON. Nothing was imported.',
+	'transfer.import.invalid.invalid_format':
+		'This is not a protection settings export file. Nothing was imported.',
+	'transfer.import.invalid.unsupported_version':
+		'The schema version of this file is not supported. Nothing was imported.',
+	'transfer.import.invalid.invalid_schema':
+		'The file contains invalid items. Nothing was imported.',
+	'transfer.import.invalid.too_large': 'The file is too large (limit: 5 MB). Nothing was imported.',
 	'logs.title': 'Logs',
 	'logs.description': 'Shows recorded logs, newest first. Search and filter them by conditions.',
 	'logs.filter.title': 'Search conditions',
