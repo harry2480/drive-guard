@@ -1,0 +1,4 @@
+# 誤検知として除外する gitleaks の指摘（指紋）。
+# いずれも apps/extension/tests/unit/logging/sanitize.test.ts の、ログのマスキングを確かめるためのダミー値（中身は "dummy"）。
+ef87b874367af1de1d7ed44ec904f2f1ca1ab329:apps/extension/tests/unit/logging/sanitize.test.ts:private-key:106
+ef87b874367af1de1d7ed44ec904f2f1ca1ab329:apps/extension/tests/unit/logging/sanitize.test.ts:jwt:15
