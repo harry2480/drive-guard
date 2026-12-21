@@ -3,6 +3,11 @@ import { ExtensionPage } from '@/src/components/extension-page';
 import { installLoggerErrorCapture } from '@/src/logging/global-error-handler';
 import { createPersistentLogger } from '@/src/logging/persistent-logger';
 import { createUnavailableAuthRequestGateway } from '@/src/operations/auth-request-gateway';
+import {
+	AUTH_REQUEST_PORT_NAME,
+	createPortAuthRequestGateway,
+	readAuthRequestId,
+} from '@/src/operations/auth-request-port';
 import { createInMemoryGeneralSettingsStore } from '@/src/storage/in-memory-general-settings-store';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,17 +26,24 @@ if (!root) {
 	throw new Error('root 要素が見つかりません');
 }
 
-// 認証要求の取得・認証・キャンセルは、Service Worker の操作処理フロー（#48）で
-// runtime messaging を使う実装に差し替える。それまでは認証できない（Fail Closed）
+// 認証要求の取得・認証・キャンセルは、Service Worker の操作処理フロー（#48）にポートで接続して行う。
+// パスワードは Service Worker へだけ送り、Content Script には渡さない。
+// URL に有効な認証要求 ID がない場合は認証できない（Fail Closed）
+const requestId = readAuthRequestId(window.location.search);
+const gateway =
+	requestId === null
+		? createUnavailableAuthRequestGateway()
+		: createPortAuthRequestGateway({
+				connect: () => browser.runtime.connect({ name: AUTH_REQUEST_PORT_NAME }),
+				requestId,
+				generateId: () => crypto.randomUUID(),
+			});
+
 // 一般設定の永続化は設定ストア（#29）で chrome.storage.local 実装に差し替える
 createRoot(root).render(
 	<StrictMode>
 		<ExtensionPage store={createInMemoryGeneralSettingsStore()} titleKey="page.auth.title">
-			<AuthRequestPage
-				gateway={createUnavailableAuthRequestGateway()}
-				logger={logger}
-				onClose={() => window.close()}
-			/>
+			<AuthRequestPage gateway={gateway} logger={logger} onClose={() => window.close()} />
 		</ExtensionPage>
 	</StrictMode>,
 );
