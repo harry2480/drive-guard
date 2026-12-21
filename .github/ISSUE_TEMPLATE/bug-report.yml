@@ -1,0 +1,94 @@
+name: 不具合報告
+description: 拡張機能の不具合や Google Drive UI との互換性の問題を報告する
+title: '[不具合] '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        不具合の再現・調査に必要な情報をご記入ください。
+
+        **セキュリティ上の注意**: 機密情報を含む脆弱性は、この公開 Issue に投稿しないでください。
+        報告手順は `SECURITY.md` を参照してください。
+        また、診断ログやスクリーンショットに個人情報・ファイル名・フォルダ名・メールアドレス・トークンなどが含まれていないか、投稿前に必ず確認し、匿名化してください。
+  - type: input
+    id: extension-version
+    attributes:
+      label: 拡張機能バージョン
+      description: Chrome の「拡張機能」ページで確認できます。
+      placeholder: '例: 0.1.0'
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: '例: macOS 15.2 / Windows 11 23H2'
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: ブラウザおよびバージョン
+      placeholder: '例: Chrome 131.0.6778.86'
+    validations:
+      required: true
+  - type: input
+    id: drive-language
+    attributes:
+      label: Google Drive の表示言語
+      description: UI 互換性の問題の切り分けに使います。
+      placeholder: '例: 日本語 / English (US)'
+    validations:
+      required: true
+  - type: textarea
+    id: operation
+    attributes:
+      label: 発生した操作
+      description: どの画面で、どの操作（削除、ゴミ箱へ移動、完全に削除 など）を行ったときに発生したかを書いてください。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待する動作
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 実際の動作
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: error-code
+    attributes:
+      label: エラーコード
+      description: 拡張機能が表示したエラーコードがあれば記入してください。
+    validations:
+      required: false
+  - type: input
+    id: trace-id
+    attributes:
+      label: Trace ID
+      description: 拡張機能が表示した Trace ID があれば記入してください。
+    validations:
+      required: false
+  - type: textarea
+    id: diagnostic-log
+    attributes:
+      label: 匿名化済み診断ログ
+      description: 拡張機能が出力した診断ログを、個人情報・ファイル名などを匿名化したうえで貼り付けてください。
+      render: text
+    validations:
+      required: false
