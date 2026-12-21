@@ -5,7 +5,9 @@ import type { ExtensionIssue } from '@/src/extension-state/derive-extension-stat
 import type { BadgeAction } from '@/src/extension-state/extension-badge';
 import {
 	createLogPersistenceEventRelay,
+	type LocalStorageChangeEvent,
 	startExtensionState,
+	subscribeSetupStatusChanges,
 } from '@/src/extension-state/start-extension-state';
 import { IndexedDbLogStore } from '@/src/logging/indexed-db-log-store';
 import { createLogDatabase } from '@/src/logging/log-database';
@@ -20,7 +22,10 @@ import { createTestKeyValueStorage } from '../helpers/storage-test-setup';
 let dbCount = 0;
 
 /** background.ts と同じく、1つの ResilientLogSink を共有して組み立てる */
-const start = (onIssuesChanged?: (issues: readonly ExtensionIssue[]) => void) => {
+const start = (
+	onIssuesChanged?: (issues: readonly ExtensionIssue[]) => void,
+	localStorageChanges?: LocalStorageChangeEvent,
+) => {
 	const texts: string[] = [];
 	const action: BadgeAction = {
 		setBadgeText: vi.fn(({ text }: { text: string }) => {
@@ -50,6 +55,7 @@ const start = (onIssuesChanged?: (issues: readonly ExtensionIssue[]) => void) =>
 		createLogger: createModuleLogger,
 		relay,
 		...(onIssuesChanged === undefined ? {} : { onIssuesChanged }),
+		...(localStorageChanges === undefined ? {} : { localStorageChanges }),
 	});
 	return { ...started, texts, logDatabase, createModuleLogger };
 };
@@ -115,6 +121,47 @@ describe('startExtensionState の onIssuesChanged（#62）', () => {
 			reason: 'FATAL',
 		});
 		expect(received).toEqual([[expect.objectContaining({ source: 'ERROR_NOTIFICATION' })]]);
+	});
+});
+
+describe('初期セットアップ状態の変更通知（#54）', () => {
+	beforeEach(() => {
+		fakeBrowser.reset();
+	});
+
+	it('初期セットアップ画面が chrome.storage.local に保存した COMPLETED を反映して ACTIVE にする', async () => {
+		const { manager, ready, texts } = start(undefined, fakeBrowser.storage.local.onChanged);
+		await ready;
+		await fakeBrowser.storage.local.set({ setupStatus: 'IN_PROGRESS' });
+		await manager.whenIdle();
+		expect(manager.getState()).toBe('SETUP_REQUIRED');
+		await fakeBrowser.storage.local.set({ setupStatus: 'COMPLETED' });
+		await manager.whenIdle();
+		expect(manager.getState()).toBe('ACTIVE');
+		expect(texts).toEqual(['...', 'SET', 'ON']);
+	});
+
+	it('初期セットアップ状態以外のキーの変更は無視し、不正な値は null として渡す', () => {
+		let listener: ((changes: Record<string, unknown>) => void) | null = null;
+		const event: LocalStorageChangeEvent = {
+			addListener: (registered) => {
+				listener = registered;
+			},
+		};
+		const target = { applyStoredSetupStatus: vi.fn(() => Promise.resolve('ERROR' as const)) };
+		subscribeSetupStatusChanges(event, target);
+		const emit = (changes: Record<string, unknown>) => {
+			if (listener === null) throw new Error('listener が登録されていません');
+			listener(changes);
+		};
+
+		emit({ extensionState: { newValue: 'ACTIVE' } });
+		expect(target.applyStoredSetupStatus).not.toHaveBeenCalled();
+
+		emit({ setupStatus: { oldValue: 'IN_PROGRESS', newValue: 'COMPLETED' } });
+		emit({ setupStatus: { newValue: 'DONE' } });
+		emit({ setupStatus: { oldValue: 'COMPLETED' } });
+		expect(target.applyStoredSetupStatus.mock.calls).toEqual([['COMPLETED'], [null], [null]]);
 	});
 });
 

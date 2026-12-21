@@ -6,6 +6,7 @@ import {
 } from '@/src/extension-state/extension-state-manager';
 import type { Logger } from '@/src/logging/logger';
 import type { LogPersistenceEvent } from '@/src/logging/resilient-log-sink';
+import { type LocalSettings, SetupStatusSchema } from '@/src/schemas/local-settings';
 import type { KeyValueStorage } from '@/src/storage/key-value-storage';
 import { createSettingsStore } from '@/src/storage/settings-store';
 import { createStorageLog } from '@/src/storage/storage-log';
@@ -51,6 +52,37 @@ export const createLogPersistenceEventRelay = (): LogPersistenceEventRelay => {
 	};
 };
 
+/** chrome.storage.local で初期セットアップ状態を保存しているキー（LocalSettings のキー） */
+const SETUP_STATUS_KEY = 'setupStatus' satisfies keyof LocalSettings;
+
+/** `chrome.storage.local.onChanged` のうち購読に使う操作（単体テストではフェイクに差し替える） */
+export type LocalStorageChangeEvent = {
+	addListener(listener: (changes: Record<string, unknown>) => void): void;
+};
+
+type SetupStatusTarget = Pick<ExtensionStateManager, 'applyStoredSetupStatus'>;
+
+/**
+ * 初期セットアップ画面（UI-001）が保存した初期セットアップ状態を状態管理に反映する。
+ * 値は Zod で検証し、不正・削除された場合は null（設定の異常）として渡す（ACTIVE にしない）。
+ */
+export const subscribeSetupStatusChanges = (
+	event: LocalStorageChangeEvent,
+	target: SetupStatusTarget,
+): void => {
+	event.addListener((changes) => {
+		if (!Object.hasOwn(changes, SETUP_STATUS_KEY)) return;
+		const change: unknown = changes[SETUP_STATUS_KEY];
+		const newValue =
+			typeof change === 'object' && change !== null && 'newValue' in change
+				? change.newValue
+				: undefined;
+		const parsed = SetupStatusSchema.safeParse(newValue);
+		// applyStoredSetupStatus は reject しない（失敗はログ・状態として記録される）
+		void target.applyStoredSetupStatus(parsed.success ? parsed.data : null);
+	});
+};
+
 export type StartExtensionStateDependencies = {
 	readonly action: BadgeAction;
 	readonly storage: KeyValueStorage;
@@ -60,6 +92,8 @@ export type StartExtensionStateDependencies = {
 	readonly relay: LogPersistenceEventRelay;
 	/** 異常の一覧が変わったときに呼ぶ受信側（通知管理、#62） */
 	readonly onIssuesChanged?: (issues: readonly ExtensionIssue[]) => void;
+	/** chrome.storage.local の変更通知。初期セットアップ画面が保存した初期セットアップ状態を反映する */
+	readonly localStorageChanges?: LocalStorageChangeEvent;
 };
 
 export type StartedExtensionState = {
@@ -84,5 +118,8 @@ export const startExtensionState = (
 	// 初期化（INITIALIZING の表示と設定の読み込み）を先にキューへ積み、その後に異常を反映する
 	const ready = manager.initialize();
 	deps.relay.connect(manager);
+	if (deps.localStorageChanges !== undefined) {
+		subscribeSetupStatusChanges(deps.localStorageChanges, manager);
+	}
 	return { manager, ready };
 };

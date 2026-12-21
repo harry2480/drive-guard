@@ -11,6 +11,8 @@ type PopupPageProps = {
 	logger: Pick<Logger, 'log'>;
 	dashboardUrl: string;
 	settingsUrl: string;
+	/** 初期セットアップ（UI-001）の URL。初期設定が未完了（SETUP_REQUIRED）の場合だけ導線を表示する */
+	setupUrl?: string;
 };
 
 type StateLoad =
@@ -23,7 +25,13 @@ const LINK_CLASS =
  * 拡張機能ポップアップ（UI-002）。現在の状態と、主要画面（ダッシュボード・設定）への導線を表示する。
  * 状態を読み込めない場合は「状態を確認できません」と表示し、保護が有効とはみなさない。
  */
-export function PopupPage({ loadState, logger, dashboardUrl, settingsUrl }: PopupPageProps) {
+export function PopupPage({
+	loadState,
+	logger,
+	dashboardUrl,
+	settingsUrl,
+	setupUrl,
+}: PopupPageProps) {
 	const { text } = useDashboardText();
 	const [load, setLoad] = useState<StateLoad>({ status: 'loading' });
 
@@ -74,6 +82,14 @@ export function PopupPage({ loadState, logger, dashboardUrl, settingsUrl }: Popu
 			)}
 			<nav aria-label={text('popup.navigation')}>
 				<ul className="flex flex-col gap-2">
+					{setupUrl !== undefined && load.status === 'ready' && load.state === 'SETUP_REQUIRED' && (
+						<li>
+							<a href={setupUrl} target="_blank" rel="noreferrer" className={LINK_CLASS}>
+								{text('popup.openSetup')}
+								<span className="sr-only">{text('popup.opensInNewTab')}</span>
+							</a>
+						</li>
+					)}
 					<li>
 						<a href={dashboardUrl} target="_blank" rel="noreferrer" className={LINK_CLASS}>
 							{text('popup.openDashboard')}
