@@ -29,7 +29,7 @@
 		"knip": "^6.35.1",
 		"simple-git-hooks": "^2.14.0",
 		"supabase": "^2.117.0",
-		"vercel": "^50.33.1"
+		"vercel": "^69.5.0"
 	},
 	"pnpm": {
 		"onlyBuiltDependencies": [
