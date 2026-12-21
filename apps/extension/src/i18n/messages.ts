@@ -1,5 +1,9 @@
 import { AUTH_MESSAGES_EN, AUTH_MESSAGES_JA } from '@/src/i18n/auth-messages';
 import type { Locale } from '@/src/i18n/locale';
+import {
+	PROTECTED_RESOURCE_MESSAGES_EN,
+	PROTECTED_RESOURCE_MESSAGES_JA,
+} from '@/src/i18n/protected-resource-messages';
 
 /**
  * 表示文言の定義。キーは日本語版を正とし、英語版は同じキーをすべて持つことを型で保証する。
@@ -259,6 +263,7 @@ const ja = {
 	'notifications.persistent': '保護機能に影響する異常です。原因が解消するまで表示します。',
 	'notifications.occurrences': '同じ原因で {count} 回発生（うち {suppressed} 回は通知を抑制）',
 	'notifications.lastOccurredAt': '最終発生日時',
+	...PROTECTED_RESOURCE_MESSAGES_JA,
 } as const;
 
 export type MessageKey = keyof typeof ja;
@@ -519,6 +524,7 @@ const en: Messages = {
 	'notifications.occurrences':
 		'Occurred {count} times for the same cause ({suppressed} notifications suppressed)',
 	'notifications.lastOccurredAt': 'Last occurred',
+	...PROTECTED_RESOURCE_MESSAGES_EN,
 };
 
 export const MESSAGES: Record<Locale, Messages> = { ja, en };

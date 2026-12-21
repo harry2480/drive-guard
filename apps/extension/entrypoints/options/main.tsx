@@ -13,6 +13,11 @@ import {
 import { createChromeSessionStorage } from '@/src/storage/key-value-storage';
 import { ProtectionSettingsTransferPanel } from '@/src/components/protection-settings-transfer-panel';
 import { createPageProtectionSettingsTransfer } from '@/src/operations/create-page-protection-settings-transfer';
+import { ProtectedResourcesPage } from '@/src/components/protected-resources-page';
+import { createProtectedResourceGateway } from '@/src/operations/protected-resource-gateway';
+import { createDataDatabase } from '@/src/storage/data-database';
+import { createDataStore } from '@/src/storage/data-store';
+import { createStorageLog } from '@/src/storage/storage-log';
 import { IndexedDbLogQuery } from '@/src/logging/indexed-db-log-query';
 import { createIndexedDbLogBatchReader } from '@/src/logging/indexed-db-log-reader';
 import { IndexedDbLogStore } from '@/src/logging/indexed-db-log-store';
@@ -76,6 +81,17 @@ const notificationSource: NotificationSource = {
 	subscribe: (listener) =>
 		subscribeNotificationChanges(browser.storage.session.onChanged, listener),
 };
+// 保護対象は同じオリジンの IndexedDB から読む。保護ルールの更新は Service Worker の単一の経路から行うため、
+// 変更処理（changes）は Service Worker との通信路を接続するまで null とし、登録・変更・解除は適用しない（Fail Closed）
+const dataStore = createDataStore({
+	db: createDataDatabase(),
+	storageLog: createStorageLog(logger),
+});
+const protectedResourceGateway = createProtectedResourceGateway({
+	loadResources: () => dataStore.getAll('protectedResources'),
+	loadAccounts: () => dataStore.getAll('googleAccounts'),
+	changes: null,
+});
 
 // 一般設定の永続化は設定ストア（#29）で chrome.storage.local 実装に差し替える
 createRoot(root).render(
@@ -84,6 +100,7 @@ createRoot(root).render(
 			<NotificationPanel source={notificationSource} />
 			<GeneralSettingsPage />
 			<AuthRecoverySettings service={authSettings} logger={authSettingsLogger} />
+			<ProtectedResourcesPage gateway={protectedResourceGateway} logger={logger} />
 			<LogListPage source={logQuery} logger={logger} exporter={logExporter} />
 			<ProtectionSettingsTransferPanel transfer={createPageProtectionSettingsTransfer(logger)} />
 		</ExtensionPage>
