@@ -25,6 +25,8 @@ const account = (overrides: Partial<GoogleAccount> = {}): GoogleAccount => ({
 	...overrides,
 });
 
+const LATEST = DATA_DATABASE_VERSIONS.at(-1) as DataDatabaseVersion;
+
 const opened: { close(): void }[] = [];
 
 const setup = (options: Parameters<typeof createTestDatabase>[0] = {}) => {
@@ -46,7 +48,7 @@ describe('createDataStore', () => {
 		expect(sink.entries[0]).toMatchObject({
 			event: STORAGE_EVENTS.initialize,
 			result: 'SUCCESS',
-			context: { database: 'drive-guard-data-test', version: 1 },
+			context: { database: 'drive-guard-data-test', version: LATEST.version },
 		});
 	});
 
@@ -153,6 +155,25 @@ describe('createDataStore', () => {
 
 	describe('スキーマ移行', () => {
 		const [v1] = DATA_DATABASE_VERSIONS as [DataDatabaseVersion];
+		const NEXT_VERSION = LATEST.version + 1;
+
+		it('最新バージョンのストア定義は全てのテーブルを含む', () => {
+			expect(Object.keys(LATEST.stores).sort()).toEqual([...DATA_TABLE_NAMES].sort());
+		});
+
+		it('バージョン1のデータを維持したまま認証失敗回数のテーブルを追加する（#42）', async () => {
+			const indexedDB = new IDBFactory();
+			// バージョン1のデータベースには新しいテーブルがないため、DataStore を介さずに書き込む
+			const first = createTestDatabase({ indexedDB, versions: [v1] });
+			await first.table('googleAccounts').put(account());
+			first.close();
+
+			const second = setup({ indexedDB });
+			await second.store.open();
+			expect(second.db.verno).toBe(LATEST.version);
+			expect(await second.store.getAll('googleAccounts')).toEqual([account()]);
+			expect(await second.store.getAll('authFailureStates')).toEqual([]);
+		});
 
 		it('既存データを維持したまま次のバージョンに移行する（AC-078）', async () => {
 			const indexedDB = new IDBFactory();
@@ -161,8 +182,8 @@ describe('createDataStore', () => {
 			first.db.close();
 
 			const v2: DataDatabaseVersion = {
-				version: 2,
-				stores: v1.stores,
+				version: NEXT_VERSION,
+				stores: LATEST.stores,
 				upgrade: async (transaction) => {
 					await transaction
 						.table('googleAccounts')
@@ -172,9 +193,9 @@ describe('createDataStore', () => {
 						});
 				},
 			};
-			const second = setup({ indexedDB, versions: [v1, v2] });
+			const second = setup({ indexedDB, versions: [...DATA_DATABASE_VERSIONS, v2] });
 			await second.store.open();
-			expect(second.db.verno).toBe(2);
+			expect(second.db.verno).toBe(NEXT_VERSION);
 			expect(await second.store.getAll('googleAccounts')).toEqual([
 				account({ displayName: '移行済み' }),
 			]);
@@ -187,14 +208,14 @@ describe('createDataStore', () => {
 			first.db.close();
 
 			const failing: DataDatabaseVersion = {
-				version: 2,
-				stores: v1.stores,
+				version: NEXT_VERSION,
+				stores: LATEST.stores,
 				upgrade: async (transaction) => {
 					await transaction.table('googleAccounts').clear();
 					throw new Error('broken upgrade');
 				},
 			};
-			const second = setup({ indexedDB, versions: [v1, failing] });
+			const second = setup({ indexedDB, versions: [...DATA_DATABASE_VERSIONS, failing] });
 			await expect(second.store.open()).rejects.toMatchObject({ code: 'MIGRATION_FAILED' });
 			expect(second.sink.entries.at(-1)).toMatchObject({
 				event: STORAGE_EVENTS.migration,
@@ -206,7 +227,7 @@ describe('createDataStore', () => {
 
 			const third = setup({ indexedDB });
 			expect(await third.store.getAll('googleAccounts')).toEqual([account()]);
-			expect(third.db.verno).toBe(1);
+			expect(third.db.verno).toBe(LATEST.version);
 		});
 	});
 });
