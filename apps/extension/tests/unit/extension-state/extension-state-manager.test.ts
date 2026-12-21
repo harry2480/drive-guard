@@ -178,6 +178,38 @@ describe('createExtensionStateManager', () => {
 		});
 	});
 
+	describe('applyStoredSetupStatus（初期セットアップ画面による保存、#54）', () => {
+		it('画面が保存した COMPLETED を保存し直さずに反映し、ACTIVE にする', async () => {
+			const storage = createTestKeyValueStorage();
+			const set = vi.spyOn(storage, 'set');
+			const { manager, texts, changeLogs } = setup({ storage });
+			await manager.initialize();
+			set.mockClear();
+			expect(await manager.applyStoredSetupStatus('IN_PROGRESS')).toBe('SETUP_REQUIRED');
+			expect(await manager.applyStoredSetupStatus('COMPLETED')).toBe('ACTIVE');
+			expect(texts).toEqual(['...', 'SET', 'ON']);
+			// 保存するのは拡張機能の状態だけで、初期セットアップ状態は書き戻さない
+			expect(set.mock.calls.flatMap(([items]) => Object.keys(items))).toEqual(['extensionState']);
+			expect(changeLogs().at(-1)).toMatchObject({
+				context: { state: 'ACTIVE', cause: 'SETUP_STATUS_CHANGED', setupStatus: 'COMPLETED' },
+			});
+		});
+
+		it('不正な値（null）は設定の異常として ERROR にし、ACTIVE にしない（Fail Closed）', async () => {
+			await storeSetupCompleted();
+			const { manager } = setup();
+			expect(await manager.initialize()).toBe('ACTIVE');
+			expect(await manager.applyStoredSetupStatus(null)).toBe('ERROR');
+			expect(manager.getSnapshot().issues).toEqual([
+				expect.objectContaining({
+					source: 'SETTINGS_STORAGE',
+					errorCode: 'STORAGE_READ_FAILED',
+					reason: 'SETUP_STATUS_INVALID',
+				}),
+			]);
+		});
+	});
+
 	describe('ログ保存失敗のイベント（#28）', () => {
 		it('DEGRADED・ERROR に遷移し、復旧イベントまで維持する', async () => {
 			await storeSetupCompleted();

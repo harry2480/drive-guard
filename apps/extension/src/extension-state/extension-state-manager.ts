@@ -60,6 +60,14 @@ export type ExtensionStateManager = {
 	initialize(trace?: TraceContext | null): Promise<ExtensionState>;
 	/** 初期セットアップ状態を保存して状態を再計算する。保存に失敗した場合は状態を変えずに reject する */
 	updateSetupStatus(status: SetupStatus, trace?: TraceContext | null): Promise<ExtensionState>;
+	/**
+	 * 他の実行コンテキスト（初期セットアップ画面）が chrome.storage.local に保存した初期セットアップ状態を
+	 * 反映する。保存はしない。値が不正な場合（null）は設定の異常（ERROR）として扱い、ACTIVE にしない。reject しない
+	 */
+	applyStoredSetupStatus(
+		status: SetupStatus | null,
+		trace?: TraceContext | null,
+	): Promise<ExtensionState>;
 	/** 異常を登録する。同じ発生元の異常は置き換える。reject しない */
 	reportIssue(issue: ExtensionIssue, trace?: TraceContext | null): Promise<ExtensionState>;
 	/** 発生元の異常が解消したことを登録する。reject しない */
@@ -271,6 +279,27 @@ export const createExtensionStateManager = (
 			return await commit('SETUP_STATUS_CHANGED', trace);
 		});
 
+	const applyStoredSetupStatus = (status: SetupStatus | null, trace?: TraceContext | null) =>
+		enqueue(async () => {
+			if (status === null) {
+				return await reportIssueNow(
+					{
+						source: 'SETTINGS_STORAGE',
+						severity: 'ERROR',
+						errorCode: 'STORAGE_READ_FAILED',
+						reason: 'SETUP_STATUS_INVALID',
+					},
+					trace,
+				);
+			}
+			// 初期化の完了前は、初期化時の読み込みで反映される
+			if (!initialized || status === setupStatus) {
+				return state;
+			}
+			setupStatus = status;
+			return await commit('SETUP_STATUS_CHANGED', trace);
+		});
+
 	const reportIssue = (issue: ExtensionIssue, trace?: TraceContext | null) =>
 		enqueue(() => reportIssueNow(issue, trace));
 
@@ -308,6 +337,7 @@ export const createExtensionStateManager = (
 		}),
 		initialize,
 		updateSetupStatus,
+		applyStoredSetupStatus,
 		reportIssue,
 		resolveIssue,
 		handleLogPersistenceEvent,

@@ -21,7 +21,8 @@ function renderPopup(
 	{
 		logger = createFakeLogger(),
 		locale = 'ja',
-	}: { logger?: Pick<Logger, 'log'>; locale?: Locale } = {},
+		setupUrl,
+	}: { logger?: Pick<Logger, 'log'>; locale?: Locale; setupUrl?: string } = {},
 ) {
 	return render(
 		<I18nProvider locale={locale}>
@@ -30,6 +31,7 @@ function renderPopup(
 				logger={logger}
 				dashboardUrl="chrome-extension://test/dashboard.html"
 				settingsUrl="chrome-extension://test/options.html"
+				{...(setupUrl === undefined ? {} : { setupUrl })}
 			/>
 		</I18nProvider>,
 	);
@@ -51,6 +53,18 @@ describe('拡張機能ポップアップ（UI-002）', () => {
 		const { container } = renderPopup(async () => state);
 		expect(await screen.findByText(label)).toBeTruthy();
 		expect(container.querySelector('[data-tone]')).not.toBeNull();
+	});
+
+	it('初期設定が未完了の場合だけ、初期セットアップへの導線を表示する（UI-001）', async () => {
+		const setupUrl = 'chrome-extension://test/setup.html';
+		renderPopup(async () => 'SETUP_REQUIRED', { setupUrl });
+		const link = await screen.findByRole('link', { name: /初期セットアップを開く/ });
+		expect(link.getAttribute('href')).toBe(setupUrl);
+		cleanup();
+
+		renderPopup(async () => 'ACTIVE', { setupUrl });
+		await screen.findByText('保護中（ACTIVE）');
+		expect(screen.queryByRole('link', { name: /初期セットアップを開く/ })).toBeNull();
 	});
 
 	it('ACTIVE がすべての操作経路の保護を意味しない旨を表示する', async () => {

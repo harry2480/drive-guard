@@ -107,6 +107,7 @@ export default defineBackground(() => {
 		createLogger: createModuleLogger,
 		relay: logPersistenceEvents,
 		onIssuesChanged: (issues) => notificationService.syncIssues(issues),
+		localStorageChanges: browser.storage.local.onChanged,
 	});
 	notificationService.connectExtensionState(extensionState.manager);
 	const logger = createModuleLogger('background');

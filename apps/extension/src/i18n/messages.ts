@@ -5,6 +5,7 @@ import {
 	PROTECTED_RESOURCE_MESSAGES_EN,
 	PROTECTED_RESOURCE_MESSAGES_JA,
 } from '@/src/i18n/protected-resource-messages';
+import { SETUP_MESSAGES_EN, SETUP_MESSAGES_JA } from '@/src/i18n/setup-messages';
 
 /**
  * 表示文言の定義。キーは日本語版を正とし、英語版は同じキーをすべて持つことを型で保証する。
@@ -266,6 +267,7 @@ const ja = {
 	'notifications.occurrences': '同じ原因で {count} 回発生（うち {suppressed} 回は通知を抑制）',
 	'notifications.lastOccurredAt': '最終発生日時',
 	...PROTECTED_RESOURCE_MESSAGES_JA,
+	...SETUP_MESSAGES_JA,
 } as const;
 
 export type MessageKey = keyof typeof ja;
@@ -528,6 +530,7 @@ const en: Messages = {
 		'Occurred {count} times for the same cause ({suppressed} notifications suppressed)',
 	'notifications.lastOccurredAt': 'Last occurred',
 	...PROTECTED_RESOURCE_MESSAGES_EN,
+	...SETUP_MESSAGES_EN,
 };
 
 export const MESSAGES: Record<Locale, Messages> = { ja, en };

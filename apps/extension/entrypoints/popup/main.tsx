@@ -33,6 +33,7 @@ createRoot(root).render(
 				logger={ui.logger}
 				dashboardUrl={browser.runtime.getURL('/dashboard.html')}
 				settingsUrl={browser.runtime.getURL('/options.html')}
+				setupUrl={browser.runtime.getURL('/setup.html')}
 			/>
 		</ExtensionPage>
 	</StrictMode>,
