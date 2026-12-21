@@ -1,21 +1,24 @@
 import { useI18n } from '@/src/components/i18n-provider';
+import type { ErrorCode } from '@/src/errors/error-codes';
+import { getErrorMessage } from '@/src/errors/error-messages';
 import type { ReactNode } from 'react';
 
 type ErrorNoticeProps = {
 	/** プログラムで判定するためのエラーコード（要件 9章） */
-	code: string;
-	/** 利用者向けの説明。理由と次に取れる行動を書く */
-	description: string;
+	code: ErrorCode;
+	/** 画面ごとの補足。エラーの影響と次に取れる行動を書く */
+	detail?: string;
 	/** 再試行ボタンなどの操作 */
 	children?: ReactNode;
 };
 
 /**
  * エラーコードと利用者向け説明を併記するエラー表示（要件 13.5）。
+ * 説明はエラーコードに対応する共通メッセージ（src/errors/）を表示言語で引き、画面ごとの補足を添える。
  * role="alert" でスクリーンリーダーに即時通知し、色に加えて記号と見出しでエラーであることを示す。
  */
-export function ErrorNotice({ code, description, children }: ErrorNoticeProps) {
-	const { t } = useI18n();
+export function ErrorNotice({ code, detail, children }: ErrorNoticeProps) {
+	const { locale, t } = useI18n();
 	return (
 		<div
 			role="alert"
@@ -25,7 +28,8 @@ export function ErrorNotice({ code, description, children }: ErrorNoticeProps) {
 				<span aria-hidden="true">✕</span>
 				{t('error.title')}
 			</p>
-			<p>{description}</p>
+			<p>{getErrorMessage(code, locale)}</p>
+			{detail && <p>{detail}</p>}
 			<p className="text-xs">
 				{t('error.codeLabel')}: <code className="font-mono select-all">{code}</code>
 			</p>

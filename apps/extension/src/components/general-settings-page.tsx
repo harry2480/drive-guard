@@ -2,6 +2,7 @@ import { ErrorNotice } from '@/src/components/error-notice';
 import { useGeneralSettings } from '@/src/components/general-settings-provider';
 import { useI18n } from '@/src/components/i18n-provider';
 import { SelectField } from '@/src/components/select-field';
+import type { ErrorCode } from '@/src/errors/error-codes';
 import { LANGUAGE_PREFERENCES, type LanguagePreference } from '@/src/i18n/locale';
 import {
 	type GeneralSettings,
@@ -12,9 +13,8 @@ import { useState } from 'react';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
-/** 要件 9章のエラーコード。src/errors/ の共通定義（#22）がマージされたらそちらを参照する */
-const STORAGE_READ_FAILED = 'STORAGE_READ_FAILED';
-const STORAGE_WRITE_FAILED = 'STORAGE_WRITE_FAILED';
+const STORAGE_READ_FAILED: ErrorCode = 'STORAGE_READ_FAILED';
+const STORAGE_WRITE_FAILED: ErrorCode = 'STORAGE_WRITE_FAILED';
 
 /** 一般設定画面（UI-015）。項目を変更するとすぐに保存し、結果を通知する */
 export function GeneralSettingsPage() {
@@ -46,7 +46,7 @@ export function GeneralSettingsPage() {
 			</div>
 
 			{loadStatus === 'load-failed' && (
-				<ErrorNotice code={STORAGE_READ_FAILED} description={t('settings.loadFailed')} />
+				<ErrorNotice code={STORAGE_READ_FAILED} detail={t('settings.loadFailed')} />
 			)}
 
 			<SelectField<LanguagePreference>
@@ -80,7 +80,7 @@ export function GeneralSettingsPage() {
 			</p>
 
 			{saveState === 'failed' && (
-				<ErrorNotice code={STORAGE_WRITE_FAILED} description={t('settings.saveFailed')} />
+				<ErrorNotice code={STORAGE_WRITE_FAILED} detail={t('settings.saveFailed')} />
 			)}
 		</section>
 	);

@@ -82,7 +82,8 @@ describe('一般設定画面（UI-015）', () => {
 
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain('STORAGE_WRITE_FAILED');
-		expect(alert.textContent).toContain('設定を保存できませんでした。');
+		expect(alert.textContent).toContain('保存データの書き込みに失敗しました。');
+		expect(alert.textContent).toContain('変更は反映されていません。');
 		expect((language as HTMLSelectElement).value).toBe('ja');
 		expect(console.error).toHaveBeenCalled();
 	});
@@ -97,6 +98,7 @@ describe('一般設定画面（UI-015）', () => {
 		renderPage(store, 'en-US');
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain('STORAGE_READ_FAILED');
+		expect(alert.textContent).toContain('Failed to read saved data.');
 		const language = screen.getByRole('combobox', { name: 'Display language' });
 		expect((language as HTMLSelectElement).value).toBe('system');
 		expect((language as HTMLSelectElement).disabled).toBe(false);

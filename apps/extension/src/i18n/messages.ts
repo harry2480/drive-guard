@@ -25,9 +25,9 @@ const ja = {
 	'settings.loading': '設定を読み込んでいます…',
 	'settings.saving': '設定を保存しています…',
 	'settings.saved': '設定を保存しました。',
-	'settings.loadFailed': '設定を読み込めませんでした。既定の設定で表示しています。',
+	'settings.loadFailed': '一般設定を読み込めなかったため、既定の設定で表示しています。',
 	'settings.saveFailed':
-		'設定を保存できませんでした。変更は反映されていません。時間をおいてもう一度お試しください。',
+		'一般設定を保存できなかったため、変更は反映されていません。時間をおいてもう一度お試しください。',
 	'error.title': 'エラーが発生しました',
 	'error.codeLabel': 'エラーコード',
 } as const;
@@ -56,9 +56,9 @@ const en: Messages = {
 	'settings.loading': 'Loading settings…',
 	'settings.saving': 'Saving settings…',
 	'settings.saved': 'Settings saved.',
-	'settings.loadFailed': 'Could not load settings. Showing the default settings.',
+	'settings.loadFailed': 'Could not load general settings, so the default settings are shown.',
 	'settings.saveFailed':
-		'Could not save settings. Your change was not applied. Please try again later.',
+		'Could not save general settings, so your change was not applied. Please try again later.',
 	'error.title': 'An error occurred',
 	'error.codeLabel': 'Error code',
 };
