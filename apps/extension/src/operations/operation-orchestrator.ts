@@ -9,7 +9,8 @@
  * 5. 認証画面（UI-007）から認証結果を受け取り（AUTHENTICATING）、対象・アカウント・保護状態を再検証して
  *    認証許可を発行する（AUTHORIZED）
  * 6. 再実行時に、タブ・ドキュメントを含む実行時の文脈で認証許可を原子的に消費して1回だけ許可する（EXECUTING）
- * 7. 実行結果の報告を受けて確認し（VERIFYING）、最終結果を記録する
+ * 7. 実行結果の報告を受け、Drive 上の観測で確認して（VERIFYING）、最終結果を記録する。
+ *    十分な証拠がなければ成功にせず UNKNOWN とする（要件 7.5、AC-048、#49）
  *
  * - 操作状態は operation-state-machine.ts で許可された遷移だけで進める
  * - 判定不能・タイムアウト・例外の場合は削除を許可しない（Fail Closed）
@@ -47,6 +48,7 @@ import {
 	type OperationRecordManager,
 	type TerminalOperationStatus,
 } from '@/src/operations/operation-record-manager';
+import type { OperationResultVerifier } from '@/src/operations/operation-result-verifier';
 import { canTransitionOperation } from '@/src/operations/operation-state-machine';
 import {
 	type ReportedResultAssessment,
@@ -85,6 +87,7 @@ export const OPERATION_FLOW_EVENTS = {
 	revalidated: 'operation.revalidated',
 	permitted: 'operation.permitted',
 	rejectedRequest: 'operation.request_rejected',
+	verified: 'operation.result_verified',
 	completed: 'operation.completed',
 } as const;
 
@@ -154,6 +157,8 @@ type Session = {
 	readonly screen: ScreenContext;
 	readonly resourceIds: readonly string[];
 	readonly detectedAtMs: number;
+	/** 実行を許可した時刻。これより前の観測は結果の確認に使わない */
+	permittedAtMs: number | null;
 	status: OperationStatus;
 	queue: Promise<void>;
 	timer: ReturnType<typeof setTimeout> | null;
@@ -202,6 +207,8 @@ export type OperationOrchestratorDependencies = {
 	readonly passwordVerifier: Pick<RateLimitedPasswordVerifier, 'verify'>;
 	/** 追加認証画面を開く。開けない場合は reject する（操作は拒否する） */
 	readonly openAuthPage: (requestId: string, trace: TraceContext) => Promise<void>;
+	/** 実行結果の確認（要件 7.5）。確認手段は差し替え可能 */
+	readonly resultVerifier: OperationResultVerifier;
 	/** ログ永続化の状態（FR-044） */
 	readonly getLogHealth: () => LogPersistenceHealth;
 	readonly logger: Logger;
@@ -591,6 +598,7 @@ export const createOperationOrchestrator = (
 			authRequestId: null,
 			authView: null,
 			grantId: null,
+			permittedAtMs: null,
 			summary: {
 				protectionDecision: null,
 				protectionStatus: null,
@@ -794,6 +802,7 @@ export const createOperationOrchestrator = (
 	const permit = async (session: Session) => {
 		await advance(session, 'EXECUTING');
 		session.summary.permitted = true;
+		session.permittedAtMs = now();
 		schedule(session, resultTimeoutMs, ['EXECUTING'], () => {
 			session.summary.verificationMethod = RESULT_TIMEOUT_METHOD;
 			return {
@@ -1172,6 +1181,52 @@ export const createOperationOrchestrator = (
 		return { permitted: true, errorCode: null };
 	};
 
+	/**
+	 * 成功の報告を受けた操作を、確認手段の観測で確認する（要件 7.5、AC-048）。
+	 * 十分な証拠がなければ UNKNOWN とし、確認方法をログに残す（FR-027）。
+	 */
+	const verifyOnDrive = async (
+		session: Session,
+		reported: ReportedResultAssessment,
+	): Promise<Finish> => {
+		const { verification, error } = await deps.resultVerifier.verify({
+			operationId: session.operationId,
+			operation: session.operation,
+			accountId: session.accountId,
+			resourceIds: session.resourceIds,
+			tabId: session.tabId,
+			documentId: session.documentId,
+			permittedAtMs: session.permittedAtMs ?? session.detectedAtMs,
+			trace: childTrace(session),
+		});
+		const method = `${reported.verificationMethod}+${verification.verificationMethod}`;
+		session.summary.verificationMethod = method;
+		const completed = verification.status === 'COMPLETED';
+		await logFlow(session, {
+			level: completed ? 'INFO' : 'WARN',
+			category: 'OPERATION',
+			event: OPERATION_FLOW_EVENTS.verified,
+			message: verification.message,
+			result: verification.result,
+			trace: childTrace(session),
+			...(error === null ? {} : { error }),
+			...(verification.errorCode === null ? {} : { errorCode: verification.errorCode }),
+			context: {
+				verificationMethod: method,
+				evidenceKinds: verification.evidenceKinds,
+				confirmedResourceIds: verification.confirmedResourceIds,
+				insufficientResourceIds: verification.insufficientResourceIds,
+				contradictedResourceIds: verification.contradictedResourceIds,
+			},
+		});
+		return {
+			status: verification.status,
+			result: verification.result,
+			errorCode: verification.errorCode,
+			message: verification.message,
+		};
+	};
+
 	const reportResult: OperationOrchestrator['reportResult'] = async ({
 		operationId,
 		trace,
@@ -1198,12 +1253,17 @@ export const createOperationOrchestrator = (
 				});
 				session.summary.executionResult = payload.result;
 				session.summary.verificationMethod = assessment.verificationMethod;
-				await finish(session, {
-					status: assessment.status,
-					result: assessment.result,
-					errorCode: assessment.errorCode,
-					message: assessment.message,
-				});
+				// 成功の報告だけでは完了にせず、Drive 上の観測で確認する（要件 7.5）
+				const outcome: Finish =
+					assessment.status === 'COMPLETED'
+						? await verifyOnDrive(session, assessment)
+						: {
+								status: assessment.status,
+								result: assessment.result,
+								errorCode: assessment.errorCode,
+								message: assessment.message,
+							};
+				await finish(session, outcome);
 				return { recorded: true };
 			} catch (error) {
 				await fail(session, error);
