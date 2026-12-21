@@ -31,6 +31,10 @@ import { createAuthWindowLauncher } from '@/src/operations/auth-window';
 import { createHierarchyResolutionService } from '@/src/operations/hierarchy-resolution-service';
 import { createOperationMessageHandlers } from '@/src/operations/operation-message-handlers';
 import { createOperationOrchestrator } from '@/src/operations/operation-orchestrator';
+import {
+	createOperationResultVerifier,
+	createUnavailableResultObserver,
+} from '@/src/operations/operation-result-verifier';
 import { createOperationRecordManager } from '@/src/operations/operation-record-manager';
 import { createDataDatabase } from '@/src/storage/data-database';
 import { createDataStore } from '@/src/storage/data-store';
@@ -184,6 +188,11 @@ export default defineBackground(() => {
 			tracker: createAuthFailureTracker({ dataStore: store, logger: authLogger, now: Date.now }),
 		}),
 		openAuthPage: (requestId) => authWindows.open(requestId),
+		// Drive の画面からの結果確認は Drive Adapter の実装後に差し替える。
+		// それまでは確認手段がないため、成功の報告も UNKNOWN として記録する（要件 7.5、AC-048）
+		resultVerifier: createOperationResultVerifier({
+			observer: createUnavailableResultObserver('DRIVE_ADAPTER_NOT_AVAILABLE'),
+		}),
 		getLogHealth: () => sink.getStatus().health,
 		logger: createModuleLogger('operations'),
 		now: Date.now,

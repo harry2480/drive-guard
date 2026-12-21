@@ -209,7 +209,7 @@ describe('createAuthSettingsService', () => {
 				await service.changePassword({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }),
 			).toMatchObject({ ok: false, kind: 'rate_limited', errorCode: 'AUTH_RATE_LIMITED' });
 			expect(verify).not.toHaveBeenCalled();
-		});
+		}, 30_000); // Argon2id の計算を7回行うため、カバレッジ計測下では既定の5秒を超えることがある
 
 		it('認証許可を発行できない場合は変更しない（Fail Closed）', async () => {
 			const { service, authenticator } = setup({
