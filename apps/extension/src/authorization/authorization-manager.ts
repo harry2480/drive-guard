@@ -25,7 +25,9 @@ import { UuidSchema } from '@/src/schemas/common';
  *   同じ許可を同時に消費しても成功するのは1回だけ（AC-037）。
  * - 消費後に操作が失敗しても許可は復活させない（FR-014）。
  * - 発行・消費の必須ログを永続化できない場合は許可しない（AC-045）。
- * 失効トリガー（タブ終了・ページ遷移・設定変更など、FR-015）の配線は対象外。
+ * - 未消費の許可は revoke で失効させられる（FR-015）。消費時に文脈が一致しない場合や
+ *   入力の検証に失敗した場合も、その許可を失効させる。失効した許可は二度と消費できない。
+ *   タブ終了・ページ遷移・アカウント切替・保護設定変更からの呼び出しは grant-revocation-triggers.ts で配線する。
  */
 
 /** 認証許可の有効期限（要件 FR-013、AC-026） */
@@ -63,6 +65,40 @@ export type ConsumeFailureCode = Extract<
 	| 'LOG_PERSIST_FAILED'
 >;
 
+/** 失効理由（FR-015）。ログに記録する */
+export type GrantRevocationReason =
+	/** 対象タブが閉じられた */
+	| 'TAB_CLOSED'
+	/** 対象タブでページ遷移・再読み込みが起きた */
+	| 'PAGE_NAVIGATED'
+	/** 対象タブが別のタブに置き換えられた（プリレンダリング等） */
+	| 'TAB_REPLACED'
+	/** 対象タブの操作中アカウントが切り替わった、または特定できなくなった */
+	| 'ACCOUNT_SWITCHED'
+	/** 保護設定（保護ルールのリビジョン）が変更された */
+	| 'PROTECTION_SETTINGS_CHANGED'
+	/** 対象リソース・選択集合・操作種別・ドキュメント等、操作の文脈が変わった */
+	| 'CONTEXT_CHANGED'
+	/** 認証結果・消費入力の検証に失敗した */
+	| 'VERIFICATION_FAILED'
+	/** 必須ログを保存できなかった */
+	| 'LOG_PERSIST_FAILED';
+
+/** 失効させる許可の範囲 */
+export type GrantRevocationScope =
+	| { readonly kind: 'all' }
+	| { readonly kind: 'grant'; readonly grantId: string }
+	| { readonly kind: 'tab'; readonly tabId: number }
+	| { readonly kind: 'account'; readonly accountId: string }
+	| { readonly kind: 'operation'; readonly operationId: string }
+	/** 指定したリビジョン以外の保護設定に紐付いた許可 */
+	| { readonly kind: 'policy_revision_other_than'; readonly revision: number };
+
+export type RevokeResult = {
+	/** 今回失効させた未消費の許可の ID */
+	readonly revokedGrantIds: readonly string[];
+};
+
 export type ConsumeResult =
 	| { readonly ok: true; readonly grant: AuthorizationGrant }
 	| { readonly ok: false; readonly errorCode: ConsumeFailureCode };
@@ -78,12 +114,37 @@ export type AuthorizationManager = {
 	 * 失敗した場合は理由のエラーコードを返し、ログに記録する。
 	 */
 	consume(grantId: unknown, binding: unknown): Promise<ConsumeResult>;
+	/**
+	 * 範囲に該当する未消費・期限内の許可を失効させ、理由をログに記録する（FR-015）。
+	 * 失効は呼び出した時点で同期的に確定し（最初の await より前）、ログの成否で取り消さない。
+	 * 消費済み・期限切れ・失効済みの許可は対象外。
+	 */
+	revoke(scope: GrantRevocationScope, reason: GrantRevocationReason): Promise<RevokeResult>;
 };
 
 type GrantRecord = {
 	grant: AuthorizationGrant;
 	readonly issuedAtMs: number;
 	readonly expiresAtMs: number;
+	/** 失効した場合の理由。null なら失効していない */
+	revokedReason: GrantRevocationReason | null;
+};
+
+const matchesScope = (grant: AuthorizationGrant, scope: GrantRevocationScope): boolean => {
+	switch (scope.kind) {
+		case 'all':
+			return true;
+		case 'grant':
+			return grant.id === scope.grantId;
+		case 'tab':
+			return grant.tabId === scope.tabId;
+		case 'account':
+			return grant.accountId === scope.accountId;
+		case 'operation':
+			return grant.operationId === scope.operationId;
+		case 'policy_revision_other_than':
+			return grant.policyRevision !== scope.revision;
+	}
 };
 
 const toIso = (epochMs: number): string => new Date(epochMs).toISOString();
@@ -193,8 +254,58 @@ export const createAuthorizationManager = (
 		}
 
 		purgeStale(issuedAtMs);
-		records.set(grant.id, { grant, issuedAtMs, expiresAtMs });
+		records.set(grant.id, { grant, issuedAtMs, expiresAtMs, revokedReason: null });
 		return { ok: true, grant: snapshot(grant) };
+	};
+
+	/** 該当する未消費・期限内の許可を同期的に失効させ、失効させた許可を返す */
+	const markRevoked = (
+		scope: GrantRevocationScope,
+		reason: GrantRevocationReason,
+	): AuthorizationGrant[] => {
+		const currentMs = now();
+		const revoked: AuthorizationGrant[] = [];
+		for (const record of records.values()) {
+			if (
+				record.grant.consumedAt === null &&
+				record.revokedReason === null &&
+				currentMs < record.expiresAtMs &&
+				matchesScope(record.grant, scope)
+			) {
+				record.revokedReason = reason;
+				revoked.push(record.grant);
+			}
+		}
+		return revoked;
+	};
+
+	const logRevoked = async (
+		revoked: readonly AuthorizationGrant[],
+		scope: GrantRevocationScope,
+		reason: GrantRevocationReason,
+	): Promise<void> => {
+		// 失効はログの成否にかかわらず確定している。永続化できなかった場合は
+		// LogSink 側で緊急ログへの退避と通知が行われるため、結果を判定に使わない
+		for (const grant of revoked) {
+			await recordRequiredLog(logger, {
+				level: 'INFO',
+				category: 'AUTHORIZATION',
+				event: 'grant.revoked',
+				message: '認証許可を失効させた',
+				result: 'SUCCESS',
+				...bindingLogFields(grant),
+				context: grantContext(grant, { revocationReason: reason, revocationScope: scope.kind }),
+			});
+		}
+	};
+
+	const revoke = async (
+		scope: GrantRevocationScope,
+		reason: GrantRevocationReason,
+	): Promise<RevokeResult> => {
+		const revoked = markRevoked(scope, reason);
+		await logRevoked(revoked, scope, reason);
+		return { revokedGrantIds: revoked.map((grant) => grant.id) };
 	};
 
 	const reject = async (
@@ -219,10 +330,16 @@ export const createAuthorizationManager = (
 	};
 
 	const consume = async (grantIdInput: unknown, input: unknown): Promise<ConsumeResult> => {
-		// ここから消費済みへの更新までは await を挟まない（同時消費で1回だけ成功させるため）
+		// 判定から消費済みへの更新までは await を挟まない（同時消費で1回だけ成功させるため）。
+		// await するのは消費せずに拒否する経路だけ
 		const grantId = UuidSchema.safeParse(grantIdInput);
 		const parsed = GrantBindingSchema.safeParse(input);
 		if (!grantId.success || !parsed.success) {
+			// 既存の許可に対する検証失敗は、その許可を失効させる（FR-015）
+			if (grantId.success) {
+				const scope = { kind: 'grant', grantId: grantId.data } as const;
+				await logRevoked(markRevoked(scope, 'VERIFICATION_FAILED'), scope, 'VERIFICATION_FAILED');
+			}
 			return reject('GRANT_MISMATCH', '認証許可の消費入力が不正', { reason: 'invalid_input' });
 		}
 		const binding = parsed.data;
@@ -247,7 +364,17 @@ export const createAuthorizationManager = (
 						mismatches,
 					});
 		}
+		if (record.revokedReason !== null) {
+			return reject('GRANT_EXPIRED', '認証許可は失効している', {
+				binding,
+				grant,
+				reason: `revoked:${record.revokedReason}`,
+			});
+		}
 		if (mismatches.length > 0) {
+			// 対象・選択集合・操作種別・ドキュメント等が変わった許可は失効させる（FR-015、AC-024・025）
+			const scope = { kind: 'grant', grantId: grant.id } as const;
+			await logRevoked(markRevoked(scope, 'CONTEXT_CHANGED'), scope, 'CONTEXT_CHANGED');
 			return reject('GRANT_MISMATCH', '認証許可と操作が一致しない', {
 				binding,
 				grant,
@@ -284,5 +411,5 @@ export const createAuthorizationManager = (
 		return { ok: true, grant: snapshot(consumed) };
 	};
 
-	return { issue, consume };
+	return { issue, consume, revoke };
 };

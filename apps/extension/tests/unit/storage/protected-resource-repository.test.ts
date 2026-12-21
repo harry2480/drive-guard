@@ -97,6 +97,40 @@ describe('createProtectedResourceRepository', () => {
 			);
 		});
 
+		it('画面から得た祖先チェーンと完全性を記録日時付きで保存する（要件 10.3）', async () => {
+			const { repository } = setup();
+			const result = await repository.register(
+				folderInput({ ancestors: { ancestorIds: ['parent-1', 'root-1'], complete: true } }),
+			);
+			expect(result).toMatchObject({
+				status: 'registered',
+				resource: {
+					ancestorIds: ['parent-1', 'root-1'],
+					ancestorsComplete: true,
+					ancestorsRecordedAt: ISO(T0),
+				},
+			});
+			expect(await repository.get(uuid(2001))).toMatchObject({
+				ancestorIds: ['parent-1', 'root-1'],
+				ancestorsComplete: true,
+				ancestorsRecordedAt: ISO(T0),
+			});
+		});
+
+		it('祖先チェーンを途中までしか取得できない場合は不完全として保存する', async () => {
+			const { repository, sink } = setup();
+			await repository.register(
+				folderInput({ ancestors: { ancestorIds: ['parent-1'], complete: false } }),
+			);
+			expect(await repository.get(uuid(2001))).toMatchObject({
+				ancestorIds: ['parent-1'],
+				ancestorsComplete: false,
+				ancestorsRecordedAt: ISO(T0),
+			});
+			const [started] = repositoryLogs(sink.entries, PROTECTED_RESOURCE_EVENTS.register);
+			expect(started?.context).toMatchObject({ ancestorCount: 1, ancestorsComplete: false });
+		});
+
 		it('保護モード self と recursive をそのまま保持する', async () => {
 			const { repository } = setup();
 			await repository.register(

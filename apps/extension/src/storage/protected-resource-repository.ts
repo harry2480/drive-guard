@@ -48,6 +48,14 @@ export type RegisterProtectedResourceInput = {
 	 * リソースは unknown で登録する（FR-002）
 	 */
 	readonly verificationStatus: VerificationStatus;
+	/**
+	 * 登録時に画面から取得した祖先チェーン（要件 10.3）。直近の親から順に並べ、ルートまで取得できたかを添える。
+	 * 画面から取得できない場合は省略し、未記録（空・不完全・記録日時なし）として保存する
+	 */
+	readonly ancestors?: {
+		readonly ancestorIds: readonly string[];
+		readonly complete: boolean;
+	};
 };
 
 export type RegisterProtectedResourceResult =
@@ -250,10 +258,10 @@ export const createProtectedResourceRepository = (
 				updatedAt: createdAt,
 				lastVerifiedAt: input.verificationStatus === 'verified' ? createdAt : null,
 				verificationStatus: input.verificationStatus,
-				// 祖先チェーンの記録は #38 で行う。未記録の間は不完全として扱う
-				ancestorIds: [],
-				ancestorsComplete: false,
-				ancestorsRecordedAt: null,
+				// 祖先チェーンを取得できなかった場合は不完全として扱う（要件 10.3）
+				ancestorIds: input.ancestors === undefined ? [] : [...input.ancestors.ancestorIds],
+				ancestorsComplete: input.ancestors?.complete ?? false,
+				ancestorsRecordedAt: input.ancestors === undefined ? null : createdAt,
 			});
 		} catch (error) {
 			// 不正な入力は Span を開始せず（識別子が空の場合は開始ログ自体を作れないため）、失敗だけを記録する
@@ -282,6 +290,8 @@ export const createProtectedResourceRepository = (
 					resourceType: candidate.resourceType,
 					protectionMode: candidate.protectionMode,
 					verificationStatus: candidate.verificationStatus,
+					ancestorCount: candidate.ancestorIds.length,
+					ancestorsComplete: candidate.ancestorsComplete,
 				},
 				trace,
 			},

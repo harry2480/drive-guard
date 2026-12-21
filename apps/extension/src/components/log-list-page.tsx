@@ -7,12 +7,14 @@ import {
 	type LogFilterFormValues,
 	toLogSearchFilter,
 } from '@/src/components/log-filter-form';
+import { type CopyText, LogDetailPage } from '@/src/components/log-detail-page';
 import { LogExportPanel } from '@/src/components/log-export-panel';
 import { LogTable } from '@/src/components/log-table';
 import type { LogEntryPredicate, LogExporter } from '@/src/logging/log-export';
 import { type LogSearchFilter, matchesLogFilter } from '@/src/logging/log-filter';
 import type { LogPage, LogPageRequest, LogQuerySource } from '@/src/logging/log-query';
 import type { Logger } from '@/src/logging/logger';
+import type { LogEntry } from '@/src/schemas/log-entry';
 import { getLocalTimeZone } from '@/src/utils/format-timestamp';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -35,6 +37,8 @@ type LogListPageProps = {
 	pageSize?: number;
 	/** 表示に使うタイムゾーン。省略時はブラウザのローカルタイムゾーン */
 	timeZone?: string;
+	/** ログ詳細のコピー先。省略時はクリップボード */
+	copyText?: CopyText;
 };
 
 /**
@@ -49,6 +53,7 @@ export function LogListPage({
 	exporter,
 	pageSize = DEFAULT_PAGE_SIZE,
 	timeZone,
+	copyText,
 }: LogListPageProps) {
 	const { t } = useI18n();
 	const [formValues, setFormValues] = useState<LogFilterFormValues>(EMPTY_LOG_FILTER_FORM_VALUES);
@@ -56,6 +61,8 @@ export function LogListPage({
 	const [invalid, setInvalid] = useState(false);
 	const [pageIndex, setPageIndex] = useState(0);
 	const [result, setResult] = useState<LoadResult | null>(null);
+	// 詳細を表示中のログ（UI-011）。一覧の条件とページは保持したまま切り替える
+	const [selected, setSelected] = useState<LogEntry | null>(null);
 
 	const request = useMemo<LogPageRequest>(
 		() => ({ filter, offset: pageIndex * pageSize, limit: pageSize }),
@@ -125,6 +132,20 @@ export function LogListPage({
 	const pageNumber = pageIndex + 1;
 	const loading = state.status === 'loading';
 
+	if (selected !== null) {
+		return (
+			<LogDetailPage
+				entry={selected}
+				source={source}
+				logger={logger}
+				onSelect={setSelected}
+				onBack={() => setSelected(null)}
+				copyText={copyText}
+				timeZone={timeZone}
+			/>
+		);
+	}
+
 	return (
 		<section aria-labelledby="log-list-title" className="mt-4 flex flex-col gap-4">
 			<div>
@@ -162,7 +183,12 @@ export function LogListPage({
 			)}
 
 			{state.status === 'ready' && state.page.entries.length > 0 && (
-				<LogTable entries={state.page.entries} page={pageNumber} timeZone={timeZone} />
+				<LogTable
+					entries={state.page.entries}
+					page={pageNumber}
+					timeZone={timeZone}
+					onSelect={setSelected}
+				/>
 			)}
 
 			<nav aria-label={t('logs.pagination')} className="flex items-center gap-2">
