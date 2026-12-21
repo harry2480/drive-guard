@@ -8,8 +8,8 @@ coverage:
     # プロジェクト全体のカバレッジ
     project:
       default:
-        target: auto        # 直近のベースより下がらなければ OK
-        threshold: 1%       # 1% までの低下は許容
+        target: auto # 直近のベースより下がらなければ OK
+        threshold: 1% # 1% までの低下は許容
     # この PR/コミットで変更された行のカバレッジ
     patch:
       default:
@@ -18,14 +18,14 @@ coverage:
 
 # 計測対象から除外するパス
 ignore:
-  - "**/*.test.ts"
-  - "**/*.d.ts"
-  - "apps/extension/tests/**"
-  - "apps/extension/entrypoints/**"
-  - "apps/extension/*.config.*"
+  - '**/*.test.ts'
+  - '**/*.d.ts'
+  - 'apps/extension/tests/**'
+  - 'apps/extension/entrypoints/**'
+  - 'apps/extension/*.config.*'
 
 # PR にカバレッジコメントを投稿
 comment:
-  layout: "reach, diff, flags, files"
+  layout: 'reach, diff, flags, files'
   behavior: default
   require_changes: false

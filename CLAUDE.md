@@ -89,7 +89,7 @@ apps/extension/
 
 ### 品質チェック
 
-`pnpm verify` は lint（Biome）→ typecheck（`wxt prepare` + `tsc`）→ unit test → depcruise を順に実行する。
+`pnpm verify` は lint（ESLint + Prettier のチェック）→ typecheck（`wxt prepare` + `tsc`）→ unit test → depcruise を順に実行する。
 コード変更後は必ず `pnpm verify` を実行し、拡張機能に関わる変更では `pnpm build` も確認する。
 CI は `.github/workflows/ci.yml` で `pnpm verify` と `pnpm build` を実行し、ジョブ `CI ステータス確認` で集約する。
 
