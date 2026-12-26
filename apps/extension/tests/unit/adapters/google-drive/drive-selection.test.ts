@@ -19,17 +19,17 @@ afterEach(() => {
 });
 
 describe('parseRowLabel', () => {
-	it.each([
+	it.each<[string, string, string, boolean?]>([
 		['資料 フォルダ', 'folder', '資料'],
 		['リンク ショートカット', 'shortcut', 'リンク'],
 		['Link Shortcut', 'shortcut', 'Link'],
 		['Notes Folder', 'folder', 'Notes'],
 		['報告書 PDF', 'file', '報告書'],
 		['議事録 Google ドキュメント', 'file', '議事録'],
-		['名前だけ', 'file', '名前だけ'],
-		['', 'file', ''],
-	])('「%s」は %s として扱う', (label, resourceType, name) => {
-		expect(parseRowLabel(label)).toEqual({ resourceType, name });
+		['名前だけ', 'file', '名前だけ', false],
+		['', 'file', '', false],
+	])('「%s」は %s として扱う', (label, resourceType, name, typeConfirmed = true) => {
+		expect(parseRowLabel(label)).toEqual({ resourceType, name, typeConfirmed });
 	});
 
 	it('フォルダへのショートカットはフォルダではなくショートカットとして扱う', () => {

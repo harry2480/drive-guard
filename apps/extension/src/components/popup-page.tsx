@@ -1,6 +1,8 @@
 import { ExtensionStateSummary } from '@/src/components/extension-state-summary';
+import { SelectionRegistrationPanel } from '@/src/components/selection-registration-panel';
 import { useDashboardText } from '@/src/components/use-dashboard-text';
 import type { Logger } from '@/src/logging/logger';
+import type { SelectionRegistrationGateway } from '@/src/operations/selection-registration-port';
 import type { ExtensionState } from '@/src/schemas/local-settings';
 import { useEffect, useState } from 'react';
 
@@ -13,6 +15,8 @@ type PopupPageProps = {
 	settingsUrl: string;
 	/** 初期セットアップ（UI-001）の URL。初期設定が未完了（SETUP_REQUIRED）の場合だけ導線を表示する */
 	setupUrl?: string;
+	/** Google Drive で選択中のリソースの登録（FR-002）。テストではフェイクに差し替える */
+	selectionRegistration: SelectionRegistrationGateway;
 };
 
 type StateLoad =
@@ -31,6 +35,7 @@ export function PopupPage({
 	dashboardUrl,
 	settingsUrl,
 	setupUrl,
+	selectionRegistration,
 }: PopupPageProps) {
 	const { text } = useDashboardText();
 	const [load, setLoad] = useState<StateLoad>({ status: 'loading' });
@@ -80,6 +85,7 @@ export function PopupPage({
 					state={load.status === 'ready' ? load.state : null}
 				/>
 			)}
+			<SelectionRegistrationPanel gateway={selectionRegistration} logger={logger} />
 			<nav aria-label={text('popup.navigation')}>
 				<ul className="flex flex-col gap-2">
 					{setupUrl !== undefined && load.status === 'ready' && load.state === 'SETUP_REQUIRED' && (

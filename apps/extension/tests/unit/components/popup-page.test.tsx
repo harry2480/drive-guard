@@ -31,6 +31,7 @@ function renderPopup(
 				logger={logger}
 				dashboardUrl="chrome-extension://test/dashboard.html"
 				settingsUrl="chrome-extension://test/options.html"
+				selectionRegistration={{ load: vi.fn(), register: vi.fn() }}
 				{...(setupUrl === undefined ? {} : { setupUrl })}
 			/>
 		</I18nProvider>,
@@ -40,7 +41,7 @@ function renderPopup(
 describe('拡張機能ポップアップ（UI-002）', () => {
 	it('読み込み中であることを表示する', () => {
 		renderPopup(() => new Promise(() => {}));
-		expect(screen.getByRole('status').textContent).toBe('状態を読み込んでいます…');
+		expect(screen.getByText('状態を読み込んでいます…').closest('[role="status"]')).not.toBeNull();
 	});
 
 	it.each<[ExtensionState, string]>([

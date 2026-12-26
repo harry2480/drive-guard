@@ -1,3 +1,4 @@
+import { startSelectionReader } from '@/src/adapters/google-drive/drive-selection-reader';
 import { startDriveAdapter } from '@/src/adapters/google-drive/start-drive-adapter';
 import { CONTENT_SCRIPT_MATCHES } from '@/src/config/manifest-permissions';
 import { ConsoleLogSink } from '@/src/logging/console-log-sink';
@@ -27,6 +28,15 @@ export default defineContentScript({
 			shouldReport: createScriptOriginFilter(browser.runtime.getURL('/')),
 		});
 
+		const onError = (error: unknown) => {
+			reportError('EXCEPTION', error).catch((reportFailure: unknown) =>
+				reportUnloggedError(reportFailure, error),
+			);
+		};
+
+		// 選択中のリソースの読み取り（保護対象の登録、要件 FR-002）。Service Worker からの要求にだけ応答する
+		startSelectionReader({ window, runtime: browser.runtime, onError });
+
 		// 削除操作の検知・同期的な遮断・判定の依頼（Drive Adapter、要件 FR-004・FR-005）。
 		// ページのオリジンではログを永続保存できないため、Content Script 内の記録は開発者コンソールに出す。
 		// 判定の依頼に失敗した場合は Service Worker にエラーとして報告する
@@ -42,11 +52,7 @@ export default defineContentScript({
 			}),
 			now: Date.now,
 			generateId,
-			onError: (error) => {
-				reportError('EXCEPTION', error).catch((reportFailure: unknown) =>
-					reportUnloggedError(reportFailure, error),
-				);
-			},
+			onError,
 		});
 	},
 });
