@@ -8,11 +8,19 @@ import {
 	SUCCESS_RESPONSE_SCHEMAS,
 } from '@/src/messaging/message-contract';
 import { describe, expect, it } from 'vitest';
-import { evaluateMessage, OPERATION_ID, resultMessage, TRACE } from './fixtures';
+import {
+	accountIdentifyMessage,
+	evaluateMessage,
+	OPERATION_ID,
+	resultMessage,
+	TRACE,
+	uuid,
+} from './fixtures';
 
 describe('message-contract', () => {
 	it('すべてのメッセージ種別に要求・成功応答のスキーマがある', () => {
 		expect(MESSAGE_TYPES).toEqual([
+			'ACCOUNT_IDENTIFY',
 			'OPERATION_EVALUATE',
 			'OPERATION_EXECUTE',
 			'OPERATION_RESULT',
@@ -31,6 +39,48 @@ describe('message-contract', () => {
 		expect(isMessageType('toString')).toBe(false);
 		expect(isMessageType('AUTH_SUCCEEDED')).toBe(false);
 		expect(isMessageType(1)).toBe(false);
+	});
+
+	describe('ACCOUNT_IDENTIFY', () => {
+		it('画面から取得したアカウント識別情報の要求を受け付ける', () => {
+			expect(REQUEST_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(accountIdentifyMessage()).success).toBe(
+				true,
+			);
+			const unresolved = {
+				...accountIdentifyMessage(),
+				payload: { email: null, displayName: null, accountIndex: null },
+			};
+			expect(REQUEST_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(unresolved).success).toBe(true);
+		});
+
+		it('payload に自己申告のタブ ID・アカウント ID を含む要求を拒否する', () => {
+			const message = accountIdentifyMessage();
+			for (const extra of [{ tabId: 1 }, { accountId: uuid(9) }]) {
+				const payload = { ...message.payload, ...extra };
+				expect(REQUEST_SCHEMAS.ACCOUNT_IDENTIFY.safeParse({ ...message, payload }).success).toBe(
+					false,
+				);
+			}
+		});
+
+		it('応答のアカウント ID は UUID か null に限る', () => {
+			const response = (accountId: unknown) => ({
+				ok: true,
+				type: 'ACCOUNT_IDENTIFY',
+				operationId: OPERATION_ID,
+				trace: TRACE,
+				payload: { accountId },
+			});
+			expect(SUCCESS_RESPONSE_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(response(uuid(5))).success).toBe(
+				true,
+			);
+			expect(SUCCESS_RESPONSE_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(response(null)).success).toBe(
+				true,
+			);
+			expect(
+				SUCCESS_RESPONSE_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(response('user@example.com')).success,
+			).toBe(false);
+		});
 	});
 
 	describe('要求', () => {

@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { createAccountManager } from '@/src/accounts/account-manager';
+import { createAccountIdentifyHandler } from '@/src/accounts/account-message-handler';
 import { createAuthFailureTracker } from '@/src/auth/auth-failure-tracker';
 import { createPasswordAuthenticator } from '@/src/auth/password-authenticator';
 import { createRateLimitedPasswordVerifier } from '@/src/auth/rate-limited-password-verifier';
@@ -217,7 +218,7 @@ export default defineBackground(() => {
 	const ready = store.open().then(() => operationRecords.recoverInterrupted());
 	ready.catch(onError);
 
-	// Content Script からのメッセージ（未処理エラーの報告、操作の判定・再実行・結果報告）
+	// Content Script からのメッセージ（未処理エラーの報告、アカウントの識別、操作の判定・再実行・結果報告）
 	listenForMessages(
 		browser.runtime,
 		createMessageReceiver({
@@ -225,6 +226,7 @@ export default defineBackground(() => {
 			logger,
 			handlers: {
 				ERROR_REPORT: createErrorReportHandler(logger),
+				ACCOUNT_IDENTIFY: createAccountIdentifyHandler({ accountManager, ready }),
 				...createOperationMessageHandlers({ orchestrator, ready }),
 			},
 		}),
