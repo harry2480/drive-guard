@@ -15,13 +15,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.18.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -30,18 +30,58 @@ jobs:
       - run: pnpm verify
       - run: pnpm build
 
+  security:
+    name: セキュリティ検査
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # gitleaks の公式リリースに添付された checksums.txt の値。版を上げるときは一緒に更新する
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 履歴全体から秘密情報を探すため、すべてのコミットを取得する
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.18.1
+
+      # 依存のインストールはしない（lockfile だけで検査する）ため、キャッシュは使わない
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: 依存関係の脆弱性検査（high 以上で失敗）
+        run: pnpm audit --audit-level high
+
+      - name: gitleaks を取得（チェックサムを検証）
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+
+      - name: シークレットスキャン
+        # --redact で、見つかった値そのものをログに出さない
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 1 .'
+
   ci-status:
     name: CI ステータス確認
     if: always()
-    needs: [verify]
+    needs: [verify, security]
     runs-on: ubuntu-latest
     steps:
       - name: 検証の成功を確認
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
+          SECURITY_RESULT: ${{ needs.security.result }}
         run: |
-          if [ "$VERIFY_RESULT" != "success" ]; then
-            echo "CI検証結果: $VERIFY_RESULT"
+          if [ "$VERIFY_RESULT" != "success" ] || [ "$SECURITY_RESULT" != "success" ]; then
+            echo "CI検証結果: 検証=$VERIFY_RESULT セキュリティ検査=$SECURITY_RESULT"
             exit 1
           fi
           echo "CI検証に成功しました"
