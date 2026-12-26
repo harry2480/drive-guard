@@ -14,6 +14,8 @@ import type { ProtectedResource } from '@/src/schemas/protected-resource';
  * - 副作用のない純粋関数。表示内容は判定結果と保護ルールだけから決める
  * - 認証を要求する判定（REQUIRE_AUTH）以外では組み立てない。拒否すべき操作を認証で許可させない（Fail Closed）
  * - 対象名・ルールを判定結果と突き合わせられない場合は組み立てない。利用者に不正確な内容を示さない
+ * - 所属フォルダを読み取れない画面からの削除（要件 10.4）では、保護対象の可能性がある対象を示し、
+ *   認証を求める理由を画面で説明できるようにする
  */
 
 export type BuildAuthRequestViewInput = {
@@ -49,6 +51,7 @@ export function buildAuthRequestView(input: BuildAuthRequestViewInput): BuildAut
 			name,
 			resourceType: item.target.resourceType,
 			protected: item.status === 'PROTECTED',
+			possiblyProtected: item.status === 'POSSIBLY_PROTECTED',
 		});
 	}
 
@@ -84,6 +87,7 @@ export function buildAuthRequestView(input: BuildAuthRequestViewInput): BuildAut
 		drive: input.drive,
 		totalCount: impact.totalCount,
 		protectedCount: impact.protectedCount,
+		possiblyProtectedCount: impact.possiblyProtectedCount,
 		targets,
 		rules: [...appliedRules.values()],
 		affectedProtectedResources: impact.affectedProtectedResources.map((affected) => ({

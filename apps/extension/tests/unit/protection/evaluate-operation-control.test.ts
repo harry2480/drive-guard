@@ -90,6 +90,13 @@ const RULES = [PROTECTED_FOLDER, PROTECTED_FILE, CHILD_PROTECTED, DRIVE_PROTECTE
 const UNPROTECTED_ITEM = item({ resourceId: 'plain-file' });
 const PROTECTED_ITEM = item({ resourceId: 'protected-file' });
 const UNKNOWN_ITEM = item({ resourceId: 'search-result-file' }, null);
+/** 所属フォルダを読み取れない画面（検索結果等）からの操作対象（要件 10.4） */
+function folderless(
+	target: Partial<ProtectionTarget> & Pick<ProtectionTarget, 'resourceId'>,
+): DeletionTargetInput {
+	return { ...item(target, null), folderUnobservable: true };
+}
+const FOLDERLESS_ITEM = folderless({ resourceId: 'search-result-file' });
 
 type Case = { row: MatrixRow; column: ProtectionClass; input: unknown };
 
@@ -108,6 +115,11 @@ const CASES: Case[] = [
 			row: operation,
 			column: 'PROTECTED' as const,
 			input: { operation, targets: [PROTECTED_ITEM], rules: RULES },
+		},
+		{
+			row: operation,
+			column: 'FOLDER_UNOBSERVABLE' as const,
+			input: { operation, targets: [FOLDERLESS_ITEM], rules: RULES },
 		},
 		{
 			row: operation,
@@ -160,6 +172,15 @@ const CASES: Case[] = [
 	},
 	{
 		row: 'DELETE_PARENT_FOLDER',
+		column: 'FOLDER_UNOBSERVABLE',
+		input: {
+			operation: 'TRASH',
+			targets: [folderless({ resourceId: 'plain-folder', resourceType: 'folder' })],
+			rules: RULES,
+		},
+	},
+	{
+		row: 'DELETE_PARENT_FOLDER',
 		column: 'UNKNOWN',
 		input: {
 			operation: 'TRASH',
@@ -182,6 +203,15 @@ const CASES: Case[] = [
 		input: {
 			operation: 'DELETE_SHARED_DRIVE',
 			targets: [item({ resourceId: 'drive-1', resourceType: 'drive' }, chain([]))],
+			rules: RULES,
+		},
+	},
+	{
+		row: 'DELETE_SHARED_DRIVE',
+		column: 'FOLDER_UNOBSERVABLE',
+		input: {
+			operation: 'DELETE_SHARED_DRIVE',
+			targets: [folderless({ resourceId: 'drive-2', resourceType: 'drive' })],
 			rules: RULES,
 		},
 	},
@@ -242,18 +272,78 @@ const CASES: Case[] = [
 
 describe('OPERATION_CONTROL_MATRIX', () => {
 	const expected: Record<MatrixRow, Record<ProtectionClass, OperationControlDecision>> = {
-		VIEW: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
-		EDIT: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
-		CREATE_FILE: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
-		RENAME: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
-		TRASH: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-		PERMANENT_DELETE: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-		EMPTY_TRASH: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-		DELETE_PARENT_FOLDER: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-		DELETE_SHARED_DRIVE: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-		MOVE_PROTECTION_MAINTAINED: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'DENY' },
-		MOVE_PROTECTION_WEAKENED: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-		RESTORE_FROM_TRASH: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
+		VIEW: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'ALLOW',
+			FOLDER_UNOBSERVABLE: 'ALLOW',
+			UNKNOWN: 'ALLOW',
+		},
+		EDIT: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'ALLOW',
+			FOLDER_UNOBSERVABLE: 'ALLOW',
+			UNKNOWN: 'ALLOW',
+		},
+		CREATE_FILE: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'ALLOW',
+			FOLDER_UNOBSERVABLE: 'ALLOW',
+			UNKNOWN: 'ALLOW',
+		},
+		RENAME: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'ALLOW',
+			FOLDER_UNOBSERVABLE: 'ALLOW',
+			UNKNOWN: 'ALLOW',
+		},
+		TRASH: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'REQUIRE_AUTH',
+			FOLDER_UNOBSERVABLE: 'REQUIRE_AUTH',
+			UNKNOWN: 'DENY',
+		},
+		PERMANENT_DELETE: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'REQUIRE_AUTH',
+			FOLDER_UNOBSERVABLE: 'REQUIRE_AUTH',
+			UNKNOWN: 'DENY',
+		},
+		EMPTY_TRASH: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'REQUIRE_AUTH',
+			FOLDER_UNOBSERVABLE: 'DENY',
+			UNKNOWN: 'DENY',
+		},
+		DELETE_PARENT_FOLDER: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'REQUIRE_AUTH',
+			FOLDER_UNOBSERVABLE: 'REQUIRE_AUTH',
+			UNKNOWN: 'DENY',
+		},
+		DELETE_SHARED_DRIVE: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'REQUIRE_AUTH',
+			FOLDER_UNOBSERVABLE: 'REQUIRE_AUTH',
+			UNKNOWN: 'DENY',
+		},
+		MOVE_PROTECTION_MAINTAINED: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'ALLOW',
+			FOLDER_UNOBSERVABLE: 'DENY',
+			UNKNOWN: 'DENY',
+		},
+		MOVE_PROTECTION_WEAKENED: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'REQUIRE_AUTH',
+			FOLDER_UNOBSERVABLE: 'DENY',
+			UNKNOWN: 'DENY',
+		},
+		RESTORE_FROM_TRASH: {
+			UNPROTECTED: 'ALLOW',
+			PROTECTED: 'ALLOW',
+			FOLDER_UNOBSERVABLE: 'ALLOW',
+			UNKNOWN: 'ALLOW',
+		},
 	};
 
 	const cells = MATRIX_ROWS.flatMap((row) =>
@@ -264,9 +354,9 @@ describe('OPERATION_CONTROL_MATRIX', () => {
 		expect(decideByMatrix(row, column)).toBe(decision);
 	});
 
-	it('マトリクスは要件 7.2 の 12 行 × 3 列だけを持つ', () => {
+	it('マトリクスは要件 7.2 の 12 行 × 4 列だけを持つ', () => {
 		expect(Object.keys(OPERATION_CONTROL_MATRIX)).toEqual([...MATRIX_ROWS]);
-		expect(cells).toHaveLength(36);
+		expect(cells).toHaveLength(48);
 	});
 });
 
@@ -277,12 +367,16 @@ describe('evaluateOperationControl', () => {
 			const missing = MATRIX_ROWS.flatMap((row) =>
 				PROTECTION_CLASSES.map((column) => `${row}:${column}`),
 			).filter((key) => !covered.has(key));
-			// 次の2セルは実入力では生じない（セルの値は decideByMatrix のテストで確認する）
+			// 次のセルは実入力では生じない（セルの値は decideByMatrix のテストで確認する）
 			// - 判定不能な移動は維持か弱化かを確定できないため、弱化の行に当てはめる（どちらの行でも拒否）
 			// - 非保護の移動は保護が弱まりようがないため、維持の行に当てはめる（どちらの行でも許可）
+			// - 所属フォルダ不明は画面上の削除だけに生じ、ゴミ箱を空にする操作・移動には生じない（拒否）
 			expect(missing).toEqual([
+				'EMPTY_TRASH:FOLDER_UNOBSERVABLE',
+				'MOVE_PROTECTION_MAINTAINED:FOLDER_UNOBSERVABLE',
 				'MOVE_PROTECTION_MAINTAINED:UNKNOWN',
 				'MOVE_PROTECTION_WEAKENED:UNPROTECTED',
+				'MOVE_PROTECTION_WEAKENED:FOLDER_UNOBSERVABLE',
 			]);
 		});
 
@@ -529,6 +623,63 @@ describe('evaluateOperationControl', () => {
 			});
 			expect(result.decision).toBe('DENY');
 			expect(result.reasonCode).toBe('INVALID_INPUT');
+		});
+	});
+
+	describe('所属フォルダを読み取れない画面からの削除（要件 10.4）', () => {
+		it('継承しうる保護があれば、拒否ではなく認証を要求する', () => {
+			const result = evaluateOperationControl({
+				operation: 'TRASH',
+				targets: [FOLDERLESS_ITEM],
+				rules: RULES,
+			});
+			expect(result).toMatchObject({
+				decision: 'REQUIRE_AUTH',
+				reasonCode: 'FOLDER_UNOBSERVABLE',
+				errorCode: null,
+				protectionClass: 'FOLDER_UNOBSERVABLE',
+			});
+			expect(result.deletion).toMatchObject({
+				protectedCount: 0,
+				possiblyProtectedCount: 1,
+				unknownCount: 0,
+			});
+		});
+
+		it('継承しうる保護（再帰保護）がなければ通常どおり非保護として許可する', () => {
+			const result = evaluateOperationControl({
+				operation: 'TRASH',
+				targets: [FOLDERLESS_ITEM],
+				rules: [PROTECTED_FILE, CHILD_PROTECTED],
+			});
+			expect(result).toMatchObject({
+				decision: 'ALLOW',
+				reasonCode: 'NOT_PROTECTED',
+				protectionClass: 'UNPROTECTED',
+			});
+		});
+
+		it('対象そのものが保護対象なら保護対象として認証を要求する', () => {
+			const result = evaluateOperationControl({
+				operation: 'PERMANENT_DELETE',
+				targets: [folderless({ resourceId: 'protected-file' })],
+				rules: RULES,
+			});
+			expect(result).toMatchObject({
+				decision: 'REQUIRE_AUTH',
+				reasonCode: 'PROTECTED_TARGET_INCLUDED',
+				protectionClass: 'PROTECTED',
+			});
+		});
+
+		it('判定不能な対象と混在する場合は拒否する', () => {
+			const result = evaluateOperationControl({
+				operation: 'TRASH',
+				targets: [FOLDERLESS_ITEM, item({ resourceId: 'other-unknown' }, null)],
+				rules: RULES,
+			});
+			expect(result.decision).toBe('DENY');
+			expect(result.reasonCode).toBe('PROTECTION_UNDETERMINED');
 		});
 	});
 

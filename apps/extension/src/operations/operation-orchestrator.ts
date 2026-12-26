@@ -5,7 +5,9 @@
  * 1. 操作記録と開始ログを作る（DETECTED → BLOCKED_PENDING）
  * 2. 対象アカウント・対象リソースを特定する（RESOLVING）
  * 3. 保護判定を行う（EVALUATING）。階層解決と10秒のタイムアウトは #38、結論は操作制御マトリクス（#36）で決める
- * 4. 非保護なら実行を許可し（EXECUTING）、保護対象なら追加認証を要求し（AUTH_REQUIRED）、判定不能なら拒否する（DENIED）
+ * 4. 非保護なら実行を許可し（EXECUTING）、保護対象なら追加認証を要求し（AUTH_REQUIRED）、判定不能なら拒否する（DENIED）。
+ *    所属フォルダを読み取れない画面からの削除で保護対象の可能性がある場合は、保護状態 UNKNOWN のまま
+ *    追加認証を要求する（要件 10.4）
  * 5. 認証画面（UI-007）から認証結果を受け取り（AUTHENTICATING）、対象・アカウント・保護状態を再検証して
  *    認証許可を発行する（AUTHORIZED）
  * 6. 再実行時に、タブ・ドキュメントを含む実行時の文脈で認証許可を原子的に消費して1回だけ許可する（EXECUTING）
@@ -56,7 +58,11 @@ import {
 } from '@/src/operations/reported-result';
 import { computeTargetSnapshotHash } from '@/src/operations/target-snapshot';
 import type { DeletionImpactEvaluation } from '@/src/protection/evaluate-deletion-impact';
-import { decideByMatrix, type ProtectionClass } from '@/src/protection/evaluate-operation-control';
+import {
+	classifyDeletionImpact,
+	decideByMatrix,
+	type ProtectionClass,
+} from '@/src/protection/evaluate-operation-control';
 import type {
 	AuthCancelReason,
 	AuthRequestView,
@@ -263,7 +269,9 @@ const protectionStatusOf = (
 	impact: DeletionImpactEvaluation,
 ): ProtectionStatus => {
 	switch (protectionClass) {
+		// 所属フォルダ不明は保護状態を確定できないため UNKNOWN のまま、認証を要求する（要件 10.4）
 		case 'UNKNOWN':
+		case 'FOLDER_UNOBSERVABLE':
 			return 'UNKNOWN';
 		case 'UNPROTECTED':
 			return 'UNPROTECTED';
@@ -500,12 +508,7 @@ export const createOperationOrchestrator = (
 			};
 		}
 		const { impact } = outcome;
-		const protectionClass: ProtectionClass =
-			impact.decision === 'DENY'
-				? 'UNKNOWN'
-				: impact.protectedCount > 0
-					? 'PROTECTED'
-					: 'UNPROTECTED';
+		const protectionClass = classifyDeletionImpact(impact);
 		const decision = decideByMatrix(operation, protectionClass);
 		return {
 			decision,

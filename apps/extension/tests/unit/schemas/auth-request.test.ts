@@ -17,8 +17,63 @@ describe('AuthRequestViewSchema', () => {
 		);
 	});
 
-	it('適用ルールが無い認証要求は拒否する', () => {
+	it('保護対象を含むのに適用ルールが無い認証要求は拒否する', () => {
 		expect(AuthRequestViewSchema.safeParse(authRequestView({ rules: [] })).success).toBe(false);
+	});
+
+	describe('所属フォルダを読み取れない画面からの削除（要件 10.4）', () => {
+		const possiblyOnly = () =>
+			authRequestView({
+				totalCount: 1,
+				protectedCount: 0,
+				possiblyProtectedCount: 1,
+				targets: [
+					{
+						resourceId: 'file-1',
+						name: 'メモ.txt',
+						resourceType: 'file',
+						protected: false,
+						possiblyProtected: true,
+					},
+				],
+				rules: [],
+				affectedProtectedResources: [],
+			});
+
+		it('保護対象の可能性がある対象だけなら適用ルールが無くても受け付ける', () => {
+			expect(AuthRequestViewSchema.safeParse(possiblyOnly()).success).toBe(true);
+		});
+
+		it('保護対象の可能性がある件数が対象一覧と食い違う場合は拒否する', () => {
+			expect(
+				AuthRequestViewSchema.safeParse({ ...possiblyOnly(), possiblyProtectedCount: 0 }).success,
+			).toBe(false);
+		});
+
+		it('保護対象も保護対象の可能性がある対象も含まない認証要求は拒否する', () => {
+			const view = possiblyOnly();
+			expect(
+				AuthRequestViewSchema.safeParse({
+					...view,
+					possiblyProtectedCount: 0,
+					targets: view.targets.map((target) => ({ ...target, possiblyProtected: false })),
+				}).success,
+			).toBe(false);
+		});
+
+		it('保護対象と保護対象の可能性ありを同じ対象に同時に指定した場合は拒否する', () => {
+			expect(
+				AuthRequestViewSchema.safeParse(
+					authRequestView({
+						possiblyProtectedCount: 1,
+						targets: authRequestView().targets.map((target) => ({
+							...target,
+							possiblyProtected: target.protected,
+						})),
+					}),
+				).success,
+			).toBe(false);
+		});
 	});
 
 	it('未知のキー（秘密情報の混入など）を含む場合は拒否する', () => {

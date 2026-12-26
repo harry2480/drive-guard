@@ -18,6 +18,11 @@ export const AuthRequestTargetSchema = z.strictObject({
 	resourceType: TargetResourceTypeSchema,
 	/** 対象そのものが保護されているか、子孫に保護対象を含むか */
 	protected: z.boolean(),
+	/**
+	 * 所属フォルダを画面から読み取れないため、保護対象の可能性を否定できないか（要件 10.4）。
+	 * protected と同時に true にはならない
+	 */
+	possiblyProtected: z.boolean(),
 });
 export type AuthRequestTarget = z.infer<typeof AuthRequestTargetSchema>;
 
@@ -74,11 +79,16 @@ export const AuthRequestViewSchema = z
 		/** 全選択件数 */
 		totalCount: z.number().int().min(1),
 		/** 保護対象件数 */
-		protectedCount: z.number().int().min(1),
+		protectedCount: z.number().int().min(0),
+		/** 所属フォルダを読み取れず保護対象の可能性がある件数（要件 10.4） */
+		possiblyProtectedCount: z.number().int().min(0),
 		/** 対象リソース（選択順）。件数は totalCount と一致する */
 		targets: z.array(AuthRequestTargetSchema).min(1),
-		/** 適用される保護ルール。認証を求める以上、1件以上ある */
-		rules: z.array(AuthRequestRuleSchema).min(1),
+		/**
+		 * 適用される保護ルール。保護対象を含む場合は1件以上ある。
+		 * 保護対象の可能性がある対象だけの場合は、所属フォルダを読み取れずルールを特定できないため空になりうる
+		 */
+		rules: z.array(AuthRequestRuleSchema),
 		affectedProtectedResources: z.array(AuthAffectedResourceSchema),
 		authMethod: AuthRequestMethodSchema,
 	})
@@ -96,6 +106,39 @@ export const AuthRequestViewSchema = z
 				code: 'custom',
 				path: ['protectedCount'],
 				message: 'protectedCount は保護対象の targets の件数と一致しなければならない',
+			});
+		}
+		if (
+			value.targets.filter((target) => target.possiblyProtected).length !==
+			value.possiblyProtectedCount
+		) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['possiblyProtectedCount'],
+				message:
+					'possiblyProtectedCount は保護対象の可能性がある targets の件数と一致しなければならない',
+			});
+		}
+		if (value.targets.some((target) => target.protected && target.possiblyProtected)) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['targets'],
+				message: '保護対象と保護対象の可能性ありは同時に指定できない',
+			});
+		}
+		// 認証を求める以上、保護対象か保護対象の可能性がある対象を含む
+		if (value.protectedCount + value.possiblyProtectedCount === 0) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['protectedCount'],
+				message: '保護対象または保護対象の可能性がある対象を1件以上含まなければならない',
+			});
+		}
+		if (value.protectedCount > 0 && value.rules.length === 0) {
+			ctx.addIssue({
+				code: 'custom',
+				path: ['rules'],
+				message: '保護対象を含む場合は適用される保護ルールが1件以上なければならない',
 			});
 		}
 	});

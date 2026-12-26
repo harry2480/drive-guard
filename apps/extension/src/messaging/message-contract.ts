@@ -8,6 +8,7 @@
  * - 送信元（タブ・フレーム・ドキュメント）はメッセージ本文ではなく、ブラウザが付与する sender から得る
  */
 import { z } from 'zod';
+import { AccountObservationSchema } from '@/src/accounts/account-observation';
 import { type ErrorCode, isErrorCode } from '@/src/errors/error-codes';
 import { UNHANDLED_ERROR_KINDS } from '@/src/logging/global-error-handler';
 import { MAX_ERROR_MESSAGE_LENGTH, MAX_STACK_TRACE_LENGTH } from '@/src/logging/sanitize';
@@ -73,6 +74,17 @@ export type OperationDecision = z.infer<typeof OperationDecisionSchema>;
  * ここに定義していない種別のメッセージは受け付けない。
  */
 export const MESSAGE_CONTRACTS = {
+	/**
+	 * 画面から取得したアカウント識別情報を Service Worker に渡し、送信元タブの操作中アカウントを識別させる（要件 FR-021）。
+	 * タブは payload ではなく検証済みの sender から得る。応答は拡張機能が発行したアカウント ID で、
+	 * 特定できない場合は null（Content Script は null のまま OPERATION_EVALUATE を送り、判定不能として拒否される）。
+	 */
+	ACCOUNT_IDENTIFY: {
+		request: AccountObservationSchema,
+		response: z.strictObject({
+			accountId: UuidSchema.nullable(),
+		}),
+	},
 	/** 検知した操作の保護判定を Service Worker に依頼する（要件 7.3 の 3〜13） */
 	OPERATION_EVALUATE: {
 		request: z.strictObject({
@@ -87,8 +99,10 @@ export const MESSAGE_CONTRACTS = {
 				status: ProtectionStatusSchema,
 				decision: OperationDecisionSchema,
 			})
-			.refine((value) => value.status !== 'UNKNOWN' || value.decision === 'DENY', {
-				message: '判定不能（UNKNOWN）の操作は DENY でなければならない',
+			// 保護状態を確定できない（UNKNOWN）操作は許可しない。所属フォルダを読み取れない画面からの削除は
+			// 認証要求（REQUIRE_AUTH）になりうるが、それ以外の判定不能は DENY になる（要件 7.2、10.4）
+			.refine((value) => value.status !== 'UNKNOWN' || value.decision !== 'ALLOW', {
+				message: '保護状態を確定できない（UNKNOWN）操作は ALLOW にしてはならない',
 				path: ['decision'],
 			}),
 	},
@@ -171,6 +185,11 @@ const envelopeShape = {
 
 /** 種別ごとの要求メッセージのスキーマ */
 export const REQUEST_SCHEMAS = {
+	ACCOUNT_IDENTIFY: z.strictObject({
+		...envelopeShape,
+		type: z.literal('ACCOUNT_IDENTIFY'),
+		payload: MESSAGE_CONTRACTS.ACCOUNT_IDENTIFY.request,
+	}),
 	OPERATION_EVALUATE: z.strictObject({
 		...envelopeShape,
 		type: z.literal('OPERATION_EVALUATE'),
@@ -258,6 +277,11 @@ const successShape = {
 
 /** 種別ごとの成功応答のスキーマ */
 export const SUCCESS_RESPONSE_SCHEMAS = {
+	ACCOUNT_IDENTIFY: z.strictObject({
+		...successShape,
+		type: z.literal('ACCOUNT_IDENTIFY'),
+		payload: MESSAGE_CONTRACTS.ACCOUNT_IDENTIFY.response,
+	}),
 	OPERATION_EVALUATE: z.strictObject({
 		...successShape,
 		type: z.literal('OPERATION_EVALUATE'),

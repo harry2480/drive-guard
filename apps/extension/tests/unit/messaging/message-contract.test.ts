@@ -8,11 +8,19 @@ import {
 	SUCCESS_RESPONSE_SCHEMAS,
 } from '@/src/messaging/message-contract';
 import { describe, expect, it } from 'vitest';
-import { evaluateMessage, OPERATION_ID, resultMessage, TRACE } from './fixtures';
+import {
+	accountIdentifyMessage,
+	evaluateMessage,
+	OPERATION_ID,
+	resultMessage,
+	TRACE,
+	uuid,
+} from './fixtures';
 
 describe('message-contract', () => {
 	it('すべてのメッセージ種別に要求・成功応答のスキーマがある', () => {
 		expect(MESSAGE_TYPES).toEqual([
+			'ACCOUNT_IDENTIFY',
 			'OPERATION_EVALUATE',
 			'OPERATION_EXECUTE',
 			'OPERATION_RESULT',
@@ -31,6 +39,48 @@ describe('message-contract', () => {
 		expect(isMessageType('toString')).toBe(false);
 		expect(isMessageType('AUTH_SUCCEEDED')).toBe(false);
 		expect(isMessageType(1)).toBe(false);
+	});
+
+	describe('ACCOUNT_IDENTIFY', () => {
+		it('画面から取得したアカウント識別情報の要求を受け付ける', () => {
+			expect(REQUEST_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(accountIdentifyMessage()).success).toBe(
+				true,
+			);
+			const unresolved = {
+				...accountIdentifyMessage(),
+				payload: { email: null, displayName: null, accountIndex: null },
+			};
+			expect(REQUEST_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(unresolved).success).toBe(true);
+		});
+
+		it('payload に自己申告のタブ ID・アカウント ID を含む要求を拒否する', () => {
+			const message = accountIdentifyMessage();
+			for (const extra of [{ tabId: 1 }, { accountId: uuid(9) }]) {
+				const payload = { ...message.payload, ...extra };
+				expect(REQUEST_SCHEMAS.ACCOUNT_IDENTIFY.safeParse({ ...message, payload }).success).toBe(
+					false,
+				);
+			}
+		});
+
+		it('応答のアカウント ID は UUID か null に限る', () => {
+			const response = (accountId: unknown) => ({
+				ok: true,
+				type: 'ACCOUNT_IDENTIFY',
+				operationId: OPERATION_ID,
+				trace: TRACE,
+				payload: { accountId },
+			});
+			expect(SUCCESS_RESPONSE_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(response(uuid(5))).success).toBe(
+				true,
+			);
+			expect(SUCCESS_RESPONSE_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(response(null)).success).toBe(
+				true,
+			);
+			expect(
+				SUCCESS_RESPONSE_SCHEMAS.ACCOUNT_IDENTIFY.safeParse(response('user@example.com')).success,
+			).toBe(false);
+		});
 	});
 
 	describe('要求', () => {
@@ -93,14 +143,18 @@ describe('message-contract', () => {
 	});
 
 	describe('応答', () => {
-		it('判定不能（UNKNOWN）の操作に DENY 以外を返す応答を拒否する（Fail Closed）', () => {
+		it('保護状態を確定できない（UNKNOWN）操作に ALLOW を返す応答を拒否する（Fail Closed）', () => {
 			const { response } = MESSAGE_CONTRACTS.OPERATION_EVALUATE;
 			expect(response.safeParse({ status: 'UNKNOWN', decision: 'DENY' }).success).toBe(true);
 			expect(response.safeParse({ status: 'UNKNOWN', decision: 'ALLOW' }).success).toBe(false);
-			expect(response.safeParse({ status: 'UNKNOWN', decision: 'REQUIRE_AUTH' }).success).toBe(
-				false,
-			);
 			expect(response.safeParse({ status: 'DIRECT', decision: 'REQUIRE_AUTH' }).success).toBe(true);
+		});
+
+		it('所属フォルダを読み取れない画面からの削除は UNKNOWN のまま認証要求を返せる（要件 10.4）', () => {
+			const { response } = MESSAGE_CONTRACTS.OPERATION_EVALUATE;
+			expect(response.safeParse({ status: 'UNKNOWN', decision: 'REQUIRE_AUTH' }).success).toBe(
+				true,
+			);
 		});
 
 		it('成功応答は操作識別子と Trace を含む', () => {

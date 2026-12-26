@@ -126,12 +126,54 @@ describe('createHierarchyResolutionService', () => {
 			expect(eventLogs(sink, HIERARCHY_RESOLUTION_EVENTS.evaluateDeletion)).toHaveLength(1);
 		});
 
-		it('所属フォルダを判定できない画面では HIERARCHY_UNRESOLVED で拒否する', async () => {
-			const { service, sink } = setup();
+		it('所属フォルダを読み取れない画面で継承しうる保護があれば認証を要求し、理由をログに残す（要件 10.4）', async () => {
+			const { service, sink } = setup({
+				listByAccount: vi.fn(() =>
+					Promise.resolve([
+						fileRule(),
+						fileRule({
+							id: uuid(2),
+							resourceId: 'protected-folder',
+							resourceType: 'folder',
+							protectionMode: 'recursive',
+							ancestorIds: ['root'],
+						}),
+					]),
+				),
+			});
 			const outcome = await service.evaluateDeletion({
 				accountId: ACCOUNT,
 				targets: [{ accountId: ACCOUNT, resourceId: 'file-1', resourceType: 'file' }],
 				screen: screen({ viewType: 'RECENT', currentFolderId: null }),
+			});
+			expect(outcome).toMatchObject({
+				status: 'EVALUATED',
+				impact: {
+					decision: 'REQUIRE_AUTH',
+					reasonCode: 'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
+					items: [{ status: 'POSSIBLY_PROTECTED' }],
+				},
+			});
+			const [log] = eventLogs(sink, HIERARCHY_RESOLUTION_EVENTS.evaluateDeletion);
+			expect(log).toMatchObject({
+				level: 'INFO',
+				result: 'SUCCESS',
+				context: {
+					decision: 'REQUIRE_AUTH',
+					reasonCode: 'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
+					possiblyProtectedCount: 1,
+					itemReasonCodes: ['TARGET_FOLDER_UNOBSERVABLE'],
+					hierarchyUnresolvedReasons: ['VIEW_WITHOUT_FOLDER'],
+				},
+			});
+		});
+
+		it('フォルダ画面で表示中フォルダを特定できなければ HIERARCHY_UNRESOLVED で拒否する', async () => {
+			const { service, sink } = setup();
+			const outcome = await service.evaluateDeletion({
+				accountId: ACCOUNT,
+				targets: [{ accountId: ACCOUNT, resourceId: 'file-1', resourceType: 'file' }],
+				screen: screen({ currentFolderId: null }),
 			});
 			expect(outcome).toMatchObject({
 				status: 'EVALUATED',
@@ -142,7 +184,7 @@ describe('createHierarchyResolutionService', () => {
 				level: 'WARN',
 				result: 'BLOCKED',
 				errorCode: 'PROTECTION_UNKNOWN',
-				context: { hierarchyUnresolvedReasons: ['VIEW_WITHOUT_FOLDER'] },
+				context: { hierarchyUnresolvedReasons: ['CURRENT_FOLDER_UNKNOWN'] },
 			});
 		});
 

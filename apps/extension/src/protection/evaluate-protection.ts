@@ -7,6 +7,8 @@
  * - 副作用のない純粋関数。chrome API・ストレージ・DOM・時刻・乱数に依存しない
  * - 祖先チェーンの記録・照合（要件 10.3）は呼び出し側（#38）の責務で、ここでは結果を引数で受け取る
  * - 入力が不正・判定不能な場合は UNKNOWN を返し、UNPROTECTED にしない（Fail Closed）
+ * - 所属フォルダを画面から読み取れない画面からの操作（folderUnobservable）は、継承しうる保護（再帰保護）が
+ *   アカウントにあれば UNKNOWN（FOLDER_UNOBSERVABLE）、なければ継承は起こりえないため通常どおり判定する（要件 10.4）
  * - 処理時間の計測と保護判定ログ（FR-028）の記録は呼び出し側で行う
  */
 import { z } from 'zod';
@@ -52,12 +54,20 @@ export type AncestorChain = z.infer<typeof AncestorChainSchema>;
 /**
  * 判定入力。ancestors が null の場合は祖先情報を取得できなかったことを表す
  * （検索結果・最近使用したアイテム等から操作された場合、要件 10.4）。
+ * folderUnobservable は、祖先情報がない理由が「所属フォルダを画面から読み取れない画面からの操作」であることを表す。
+ * ancestors が null の場合だけ指定できる。
  */
-export const ProtectionEvaluationInputSchema = z.object({
-	target: ProtectionTargetSchema,
-	ancestors: AncestorChainSchema.nullable(),
-	rules: z.array(ProtectedResourceSchema),
-});
+export const ProtectionEvaluationInputSchema = z
+	.object({
+		target: ProtectionTargetSchema,
+		ancestors: AncestorChainSchema.nullable(),
+		rules: z.array(ProtectedResourceSchema),
+		folderUnobservable: z.boolean().optional(),
+	})
+	.refine((value) => value.folderUnobservable !== true || value.ancestors === null, {
+		message: '所属フォルダ不明は祖先チェーンがない場合だけ指定できる',
+		path: ['folderUnobservable'],
+	});
 export type ProtectionEvaluationInput = z.infer<typeof ProtectionEvaluationInputSchema>;
 
 /** 適用された保護ルール（要件 5.2：全ルールを内部的に保持する） */
@@ -82,6 +92,10 @@ export const PROTECTION_REASON_CODES = [
 	'DIRECT_RULE_MATCHED',
 	'INHERITED_RULE_MATCHED',
 	'NO_RULE_MATCHED',
+	/** 所属フォルダを読み取れない画面からの操作で、継承しうる保護（再帰保護）がアカウントにある */
+	'FOLDER_UNOBSERVABLE',
+	/** 所属フォルダを読み取れないが、継承しうる保護がアカウントにないため継承は起こりえない */
+	'NO_INHERITABLE_RULE',
 	'ANCESTORS_UNAVAILABLE',
 	'ANCESTORS_INCOMPLETE',
 	'HIERARCHY_INCONSISTENT',
@@ -155,14 +169,20 @@ export function evaluateProtection(input: unknown): ProtectionEvaluation {
 	const directResult: RuleCheckResult = direct.applied.length > 0 ? 'MATCHED' : 'NOT_MATCHED';
 
 	if (ancestors === null) {
+		// 所属フォルダを読み取れない画面でも、継承しうる保護がなければ祖先に関係なく継承は起こらない（要件 10.4）
+		const inheritanceImpossible =
+			parsed.data.folderUnobservable === true &&
+			!rules.some((rule) => rule.protectionMode === 'recursive');
 		return finalize({
 			...base,
 			direct: direct.applied,
 			inherited: [],
 			directResult,
-			inheritanceResult: 'UNDETERMINED',
+			inheritanceResult: inheritanceImpossible ? 'NOT_MATCHED' : 'UNDETERMINED',
 			ancestorCheck: 'UNAVAILABLE',
-			undeterminedReason: 'ANCESTORS_UNAVAILABLE',
+			undeterminedReason:
+				parsed.data.folderUnobservable === true ? 'FOLDER_UNOBSERVABLE' : 'ANCESTORS_UNAVAILABLE',
+			unprotectedReason: inheritanceImpossible ? 'NO_INHERITABLE_RULE' : 'NO_RULE_MATCHED',
 		});
 	}
 
@@ -192,6 +212,7 @@ export function evaluateProtection(input: unknown): ProtectionEvaluation {
 		inheritanceResult,
 		ancestorCheck: toAncestorCheck(ancestors),
 		undeterminedReason: 'ANCESTORS_INCOMPLETE',
+		unprotectedReason: 'NO_RULE_MATCHED',
 	});
 }
 
@@ -272,9 +293,10 @@ function finalize(params: {
 	ancestorCheck: AncestorCheckResult;
 	ancestorSource: AncestorSource | null;
 	ancestorsRecordedAt: string | null;
-	undeterminedReason: 'ANCESTORS_UNAVAILABLE' | 'ANCESTORS_INCOMPLETE';
+	undeterminedReason: 'ANCESTORS_UNAVAILABLE' | 'ANCESTORS_INCOMPLETE' | 'FOLDER_UNOBSERVABLE';
+	unprotectedReason: 'NO_RULE_MATCHED' | 'NO_INHERITABLE_RULE';
 }): ProtectionEvaluation {
-	const { direct, inherited, undeterminedReason, ...rest } = params;
+	const { direct, inherited, undeterminedReason, unprotectedReason, ...rest } = params;
 	const appliedRules = [...direct, ...inherited];
 
 	if (direct.length > 0) {
@@ -307,7 +329,7 @@ function finalize(params: {
 	return {
 		...rest,
 		status: 'UNPROTECTED',
-		reasonCode: 'NO_RULE_MATCHED',
+		reasonCode: unprotectedReason,
 		errorCode: null,
 		appliedRules,
 	};

@@ -21,6 +21,11 @@ export const AUTH_MESSAGES_JA = {
 	'auth.count': '{count} 件',
 	'auth.targets.more': 'ほか {count} 件',
 	'auth.target.protected': '保護対象',
+	'auth.target.possiblyProtected': '保護対象の可能性',
+	'auth.folderUnobservable':
+		'この画面では所属フォルダを確認できないため、保護対象を含む可能性があります。保護されたフォルダの中にないことを確認してから認証してください。',
+	'auth.field.possiblyProtectedCount': '保護対象の可能性がある数',
+	'auth.rules.unknown': '所属フォルダを確認できないため特定できません',
 	'auth.drive.MY_DRIVE': 'マイドライブ',
 	'auth.drive.SHARED_DRIVE': '共有ドライブ「{name}」',
 	'auth.drive.SHARED_DRIVE_UNNAMED': '共有ドライブ',
@@ -105,6 +110,11 @@ export const AUTH_MESSAGES_EN: Record<AuthMessageKey, string> = {
 	'auth.count': '{count}',
 	'auth.targets.more': 'and {count} more',
 	'auth.target.protected': 'Protected',
+	'auth.target.possiblyProtected': 'Possibly protected',
+	'auth.folderUnobservable':
+		'The containing folder cannot be determined on this screen, so the operation may include protected items. Authenticate only after confirming the items are not inside a protected folder.',
+	'auth.field.possiblyProtectedCount': 'Possibly protected items',
+	'auth.rules.unknown': 'Cannot be determined because the containing folder is unknown',
 	'auth.drive.MY_DRIVE': 'My Drive',
 	'auth.drive.SHARED_DRIVE': 'Shared drive "{name}"',
 	'auth.drive.SHARED_DRIVE_UNNAMED': 'Shared drive',
