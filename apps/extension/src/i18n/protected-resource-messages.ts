@@ -44,6 +44,39 @@ export const PROTECTED_RESOURCE_MESSAGES_JA = {
 	'protected.status.unavailable': '確認できません',
 	'protected.neverVerified': 'まだ確認されていません',
 	'protected.unknownAccount': '不明なアカウント（{id}）',
+	'protected.selection.title': '選択中の項目を保護',
+	'protected.selection.description':
+		'Google Drive で選択しているファイルやフォルダを、保護対象に登録します。',
+	'protected.selection.read': '選択中の項目を読み取る',
+	'protected.selection.reread': 'もう一度読み取る',
+	'protected.selection.loading': '選択中の項目を読み取っています…',
+	'protected.selection.account': 'アカウント: {email}',
+	'protected.selection.submit': '{count} 件を登録する',
+	'protected.selection.typeOf': '「{name}」の種別',
+	'protected.selection.typeUnknown':
+		'種別を画面から確認できませんでした。フォルダをファイルとして登録すると、中身は保護されません。',
+	'protected.selection.typePlaceholder': '選択してください',
+	'protected.selection.typeMissing': '種別を選ぶと登録できます。',
+	'protected.selection.modeOf': '「{name}」の保護方式',
+	'protected.selection.shortcut':
+		'ショートカットは登録できません。保護したい元のファイルやフォルダを選択してください。',
+	'protected.selection.ancestors.PARTIAL':
+		'上位フォルダの情報を一部しか取得できませんでした。取得できなかった上位フォルダごと削除された場合は、検知できないことがあります。',
+	'protected.selection.ancestors.NONE':
+		'この画面では上位フォルダの情報を取得できません。上位フォルダごと削除された場合は、検知できないことがあります。フォルダを開いた画面で選択し直すと取得できる場合があります。',
+	'protected.selection.unavailable.UNREACHABLE':
+		'Google Drive の画面を読み取れません。Google Drive のタブで開いてください。Google Drive のタブの場合は、ページを再読み込みしてからもう一度お試しください。',
+	'protected.selection.unavailable.NO_TARGETS':
+		'選択中の項目がありません。Google Drive で保護したいファイルやフォルダを選択してから、もう一度読み取ってください。',
+	'protected.selection.unavailable.INVALID_TARGET':
+		'選択中の項目を正しく読み取れなかったため、登録できません。ページを再読み込みしてからもう一度お試しください。',
+	'protected.selection.unavailable.ACCOUNT_UNRESOLVED':
+		'操作中の Google アカウントを確認できないため、登録できません。ページを再読み込みしてからもう一度お試しください。',
+	'protected.selection.failed':
+		'処理を完了できませんでした。登録されたかどうかは、もう一度読み取ると確認できます。',
+	'protected.selection.result.REGISTERED': '「{name}」を保護対象に登録しました。',
+	'protected.selection.result.DUPLICATE': '「{name}」は既に登録されています。',
+	'protected.selection.result.FAILED': '「{name}」を登録できませんでした。保護されていません。',
 	'protected.register.title': '保護対象の登録',
 	'protected.register.description':
 		'Google Drive のファイル・フォルダ・共有ドライブを開いたときの URL を入力して登録します。',
@@ -168,6 +201,39 @@ export const PROTECTED_RESOURCE_MESSAGES_EN: Record<
 	'protected.status.unavailable': 'Unavailable',
 	'protected.neverVerified': 'Not verified yet',
 	'protected.unknownAccount': 'Unknown account ({id})',
+	'protected.selection.title': 'Protect selected items',
+	'protected.selection.description':
+		'Add the files and folders selected in Google Drive as protected resources.',
+	'protected.selection.read': 'Read selected items',
+	'protected.selection.reread': 'Read again',
+	'protected.selection.loading': 'Reading the selected items…',
+	'protected.selection.account': 'Account: {email}',
+	'protected.selection.submit': 'Add {count} item(s)',
+	'protected.selection.typeOf': 'Type of "{name}"',
+	'protected.selection.typeUnknown':
+		'The type could not be confirmed on the page. If a folder is added as a file, its contents are not protected.',
+	'protected.selection.typePlaceholder': 'Select a type',
+	'protected.selection.typeMissing': 'Select the type to continue.',
+	'protected.selection.modeOf': 'Protection mode of "{name}"',
+	'protected.selection.shortcut':
+		'Shortcuts cannot be added. Select the original file or folder instead.',
+	'protected.selection.ancestors.PARTIAL':
+		'Only some of the parent folders could be read. Deletion of a parent folder that could not be read may go undetected.',
+	'protected.selection.ancestors.NONE':
+		'Parent folders cannot be read on this page. Deletion of a parent folder may go undetected. Selecting the item from inside its folder may allow them to be read.',
+	'protected.selection.unavailable.UNREACHABLE':
+		'The Google Drive page could not be read. Open this from a Google Drive tab. If this is a Google Drive tab, reload the page and try again.',
+	'protected.selection.unavailable.NO_TARGETS':
+		'Nothing is selected. Select the files or folders to protect in Google Drive, then read again.',
+	'protected.selection.unavailable.INVALID_TARGET':
+		'The selected items could not be read correctly, so they cannot be added. Reload the page and try again.',
+	'protected.selection.unavailable.ACCOUNT_UNRESOLVED':
+		'The current Google account could not be confirmed, so the items cannot be added. Reload the page and try again.',
+	'protected.selection.failed':
+		'The request could not be completed. Read again to check whether the items were added.',
+	'protected.selection.result.REGISTERED': 'Added "{name}" as a protected resource.',
+	'protected.selection.result.DUPLICATE': '"{name}" has already been added.',
+	'protected.selection.result.FAILED': '"{name}" could not be added. It is not protected.',
 	'protected.register.title': 'Add a protected resource',
 	'protected.register.description':
 		'Enter the URL shown when you open a Google Drive file, folder, or shared drive.',

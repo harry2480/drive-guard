@@ -15,6 +15,7 @@ import { createLogDatabase } from '@/src/logging/log-database';
 import { createLogger } from '@/src/logging/logger';
 import { ResilientLogSink } from '@/src/logging/resilient-log-sink';
 import { startLogRotation } from '@/src/logging/start-log-rotation';
+import { SELECTION_READ_REQUEST } from '@/src/messaging/selection-read-contract';
 import { createErrorReportHandler } from '@/src/messaging/error-report';
 import { createMessageReceiver } from '@/src/messaging/message-receiver';
 import { createNotificationCenter } from '@/src/notifications/notification-center';
@@ -37,6 +38,9 @@ import {
 	createUnavailableResultObserver,
 } from '@/src/operations/operation-result-verifier';
 import { createOperationRecordManager } from '@/src/operations/operation-record-manager';
+import { createSelectionRegistrationPortServer } from '@/src/operations/selection-registration-port';
+import { createSelectionRegistrationService } from '@/src/operations/selection-registration-service';
+import { createSettingsChangeGate } from '@/src/operations/settings-change-gate';
 import { createDataDatabase } from '@/src/storage/data-database';
 import { createDataStore } from '@/src/storage/data-store';
 import {
@@ -167,14 +171,15 @@ export default defineBackground(() => {
 		generateId,
 	});
 	const authLogger = createModuleLogger('auth');
+	const hierarchy = createHierarchyResolutionService({
+		repository,
+		logger: createModuleLogger('protection'),
+		now: Date.now,
+	});
 	const orchestrator = createOperationOrchestrator({
 		records: operationRecords,
 		accountManager,
-		hierarchy: createHierarchyResolutionService({
-			repository,
-			logger: createModuleLogger('protection'),
-			now: Date.now,
-		}),
+		hierarchy,
 		loadRules: (accountId, trace) => repository.listByAccount(accountId, trace),
 		loadProtectionRevision: (trace) => settingsStore.loadProtectionRevision(trace),
 		authorizationManager,
@@ -211,12 +216,34 @@ export default defineBackground(() => {
 	});
 	browser.runtime.onConnect.addListener((port) => {
 		authPort.handleConnect(port);
+		selectionPort.handleConnect(port);
 	});
 
 	// 前回実行時に完了しなかった処理を中断として記録する（AC-047）。
 	// 操作処理フローは、この準備が終わってから新しい操作を受け付ける
 	const ready = store.open().then(() => operationRecords.recoverInterrupted());
 	ready.catch(onError);
+
+	// Google Drive で選択中のリソースの登録（FR-002）。ポップアップからの要求で、タブの Content Script から選択を読み取る
+	const selectionLogger = createModuleLogger('protection');
+	const selectionPort = createSelectionRegistrationPortServer({
+		service: createSelectionRegistrationService({
+			// Content Script はトップレベルフレームでのみ動作する
+			requestSelection: (tabId) =>
+				browser.tabs.sendMessage(tabId, SELECTION_READ_REQUEST, { frameId: 0 }),
+			accountManager,
+			repository,
+			hierarchy,
+			gate: createSettingsChangeGate({ authorizationManager, logger: selectionLogger }),
+			ready,
+			logger: selectionLogger,
+			generateId,
+		}),
+		extensionId: browser.runtime.id,
+		popupUrl: browser.runtime.getURL('/popup.html'),
+		logger: selectionLogger,
+		onError,
+	});
 
 	// Content Script からのメッセージ（未処理エラーの報告、アカウントの識別、操作の判定・再実行・結果報告）
 	listenForMessages(

@@ -2,7 +2,7 @@
  * `runtime.sendMessage`・`runtime.onMessage` の薄いラッパー（要件 14.4）。
  *
  * chrome API は引数で受け取り、単体テストではフェイクに差し替える。
- * tabs 権限を必要とする API（`tabs.sendMessage` 等）は使わない。
+ * Service Worker から Content Script への要求は `selection-read-contract.ts` で扱う。
  */
 import { normalizeError } from '@/src/errors/normalize-error';
 import { createFailureResponse, type RequestMessage } from '@/src/messaging/message-contract';
