@@ -11,6 +11,8 @@
  *   そのため共有ドライブ自体が保護対象でなくても、内部に保護対象があれば保護対象として扱う（FR-009）
  * - 1件でも判定不能があれば操作全体を拒否し、保護対象があれば操作全体に認証を要求する。
  *   一部だけの削除は許可しない（FR-007）
+ * - 所属フォルダを画面から読み取れない画面からの削除で、継承保護の有無だけが確定できない対象は
+ *   「保護対象の可能性あり」（POSSIBLY_PROTECTED）とし、操作全体に認証を要求する（要件 10.4）
  * - 入力が不正・祖先と子孫の関係を確定できない場合は拒否する（Fail Closed）
  * - 処理時間の計測と保護判定ログ（FR-028）の記録は呼び出し側で行う
  */
@@ -28,10 +30,14 @@ import {
 import type { ProtectionMode, ResourceType } from '@/src/schemas/enums';
 import { ProtectedResourceSchema, type ProtectedResource } from '@/src/schemas/protected-resource';
 
-/** 削除対象1件。ancestors は対象自身の祖先チェーン（evaluateProtection の入力と同じ） */
+/**
+ * 削除対象1件。ancestors は対象自身の祖先チェーン（evaluateProtection の入力と同じ）。
+ * folderUnobservable は所属フォルダを画面から読み取れない画面からの操作であること（要件 10.4）
+ */
 export const DeletionTargetInputSchema = z.object({
 	target: ProtectionTargetSchema,
 	ancestors: AncestorChainSchema.nullable(),
+	folderUnobservable: z.boolean().optional(),
 });
 export type DeletionTargetInput = z.infer<typeof DeletionTargetInputSchema>;
 
@@ -48,8 +54,11 @@ export type DeletionImpactInput = z.infer<typeof DeletionImpactInputSchema>;
 /** 操作全体の制御（要件 7.2）。ALLOW は許可、REQUIRE_AUTH は認証要求、DENY は拒否 */
 export type DeletionDecision = 'ALLOW' | 'REQUIRE_AUTH' | 'DENY';
 
-/** 削除対象1件の判定結果 */
-export type DeletionItemStatus = 'PROTECTED' | 'UNPROTECTED' | 'UNKNOWN';
+/**
+ * 削除対象1件の判定結果。
+ * POSSIBLY_PROTECTED は所属フォルダを読み取れないため、継承保護を受けている可能性を否定できないことを表す（要件 10.4）
+ */
+export type DeletionItemStatus = 'PROTECTED' | 'POSSIBLY_PROTECTED' | 'UNPROTECTED' | 'UNKNOWN';
 
 /** 間接的に影響を受ける保護対象（削除対象の子孫にある保護対象） */
 export type AffectedProtectedResource = {
@@ -69,6 +78,8 @@ export const DELETION_ITEM_REASON_CODES = [
 	'TARGET_PROTECTED',
 	'DESCENDANT_PROTECTED',
 	'TARGET_PROTECTION_UNKNOWN',
+	/** 所属フォルダを読み取れず、継承保護を受けている可能性がある（要件 10.4） */
+	'TARGET_FOLDER_UNOBSERVABLE',
 	'RECORDED_HIERARCHY_INCONSISTENT',
 	'NO_PROTECTED_RESOURCE_AFFECTED',
 ] as const;
@@ -97,6 +108,8 @@ export type DeletionItemEvaluation = {
 /** 操作全体の判定理由 */
 export const DELETION_IMPACT_REASON_CODES = [
 	'PROTECTED_TARGET_INCLUDED',
+	/** 保護対象は確定していないが、所属フォルダを読み取れず保護対象の可能性がある対象を含む（要件 10.4） */
+	'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
 	'UNKNOWN_TARGET_INCLUDED',
 	'NO_PROTECTED_TARGET',
 	'INVALID_INPUT',
@@ -121,6 +134,8 @@ export type DeletionImpactEvaluation = {
 	totalCount: number;
 	/** 保護対象件数（対象そのものが保護されているか、子孫に保護対象を含む削除対象の数） */
 	protectedCount: number;
+	/** 保護対象の可能性がある件数（所属フォルダを読み取れない対象、要件 10.4） */
+	possiblyProtectedCount: number;
 	/** 判定不能件数 */
 	unknownCount: number;
 	/** 対象リソースごとの判定結果（選択順） */
@@ -145,11 +160,15 @@ export function evaluateDeletionImpact(input: unknown): DeletionImpactEvaluation
 	const items = targets.map((item) => evaluateItem(item, rules));
 
 	const protectedCount = items.filter((item) => item.status === 'PROTECTED').length;
+	const possiblyProtectedCount = items.filter(
+		(item) => item.status === 'POSSIBLY_PROTECTED',
+	).length;
 	const unknownCount = items.filter((item) => item.status === 'UNKNOWN').length;
 	const affectedProtectedResources = summarizeAffected(items);
 	const common = {
 		totalCount: items.length,
 		protectedCount,
+		possiblyProtectedCount,
 		unknownCount,
 		items,
 		affectedProtectedResources,
@@ -169,6 +188,15 @@ export function evaluateDeletionImpact(input: unknown): DeletionImpactEvaluation
 			...common,
 			decision: 'REQUIRE_AUTH',
 			reasonCode: 'PROTECTED_TARGET_INCLUDED',
+			errorCode: null,
+		};
+	}
+	// 保護対象を含まないと確定できないため、拒否ではなく認証を要求する（要件 10.4）
+	if (possiblyProtectedCount > 0) {
+		return {
+			...common,
+			decision: 'REQUIRE_AUTH',
+			reasonCode: 'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
 			errorCode: null,
 		};
 	}
@@ -196,6 +224,7 @@ function invalidInput(totalCount: number): DeletionImpactEvaluation {
 		errorCode: 'PROTECTION_UNKNOWN',
 		totalCount,
 		protectedCount: 0,
+		possiblyProtectedCount: 0,
 		unknownCount: totalCount,
 		items: [],
 		affectedProtectedResources: [],
@@ -207,7 +236,14 @@ function evaluateItem(
 	rules: ProtectedResource[],
 ): DeletionItemEvaluation {
 	const { target } = item;
-	const protection = evaluateProtection({ target, ancestors: item.ancestors, rules });
+	const protection = evaluateProtection({
+		target,
+		ancestors: item.ancestors,
+		rules,
+		...(item.folderUnobservable === undefined
+			? {}
+			: { folderUnobservable: item.folderUnobservable }),
+	});
 	const indirect = matchDescendantRules(
 		target,
 		rules.filter((rule) => rule.accountId === target.accountId),
@@ -228,8 +264,11 @@ function evaluateItem(
 		incompleteChainRuleIds: indirect.incompleteChainRuleIds,
 	};
 
-	// 判定不能は保護より優先する。影響範囲を確定できないまま認証で許可しない（要件 7.2）
-	if (protection.status === 'UNKNOWN') {
+	// 所属フォルダを読み取れないこと（FOLDER_UNOBSERVABLE）以外の理由で判定不能なら、保護より優先して拒否する。
+	// 影響範囲を確定できないまま認証で許可しない（要件 7.2）
+	const folderUnobservable =
+		protection.status === 'UNKNOWN' && protection.reasonCode === 'FOLDER_UNOBSERVABLE';
+	if (protection.status === 'UNKNOWN' && !folderUnobservable) {
 		return {
 			...base,
 			status: 'UNKNOWN',
@@ -250,6 +289,14 @@ function evaluateItem(
 	}
 	if (indirectResult === 'MATCHED') {
 		return { ...base, status: 'PROTECTED', reasonCode: 'DESCENDANT_PROTECTED', errorCode: null };
+	}
+	if (folderUnobservable) {
+		return {
+			...base,
+			status: 'POSSIBLY_PROTECTED',
+			reasonCode: 'TARGET_FOLDER_UNOBSERVABLE',
+			errorCode: null,
+		};
 	}
 	return {
 		...base,

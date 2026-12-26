@@ -8,8 +8,11 @@
  * - 画面情報は Drive Adapter（#65・#69）が DOM から抽出し、ScreenContext として渡す。ここでは DOM を扱わない
  * - 保護状態の判定（直接保護・継承保護）は evaluateProtection、間接削除の判定は evaluateDeletionImpact に委ねる。
  *   ここでは画面情報から各操作対象の祖先チェーンを組み立てて渡すだけで、判定を重複実装しない
- * - 所属フォルダを画面から判定できない画面（検索結果、最近使用したアイテム、スター付き等）では
- *   祖先チェーンを null とし、判定不能（HIERARCHY_UNRESOLVED）にする（要件 10.4、Fail Closed）
+ * - 所属フォルダを画面から読み取れない画面（検索結果、最近使用したアイテム、スター付き等）では
+ *   祖先チェーンを null とし、所属フォルダ不明（folderUnobservable）として判定に渡す。
+ *   継承しうる保護があれば追加認証を求め、なければ通常どおり判定する（要件 10.4）
+ * - フォルダ画面なのに表示中フォルダを特定できない・観測が不整合・画面種別を認識できない場合は
+ *   判定不能（HIERARCHY_UNRESOLVED）として拒否する（Fail Closed）
  * - 画面で観測した祖先と記録済み祖先の相違を検出し、記録の更新または利用者への再確認が必要かを返す（要件 10.3）
  * - 副作用のない純粋関数。chrome API・ストレージ・DOM・時刻・乱数に依存しない。
  *   祖先チェーンの記録日時・タイムアウト・ログ記録は呼び出し側（hierarchy-resolution-service）で扱う
@@ -33,14 +36,25 @@ import {
 import { IdentifierSchema } from '@/src/schemas/common';
 import { ProtectedResourceSchema, type ProtectedResource } from '@/src/schemas/protected-resource';
 
-/**
- * 表示中フォルダから所属フォルダを判定できる画面種別（要件 10.4）。
- * これ以外（共有アイテム・最近使用したアイテム・スター付き・検索結果・ゴミ箱・その他）は判定不能とする
- */
+/** 表示中フォルダから所属フォルダを判定できる画面種別（要件 10.4） */
 export const FOLDER_VIEW_TYPES = [
 	'FOLDER',
 	'MY_DRIVE',
 	'SHARED_DRIVE',
+] as const satisfies readonly ViewType[];
+
+/**
+ * 所属フォルダを画面から読み取れない画面種別（要件 10.4）。
+ * 実機検証で、これらの画面の DOM には所属フォルダの情報がないことを確認している。
+ * ここからの削除は、継承しうる保護があれば追加認証を求める（判定不能として拒否しない）。
+ * 画面種別を認識できない場合（OTHER）は含めず、判定不能として拒否する
+ */
+export const FOLDERLESS_VIEW_TYPES = [
+	'SHARED_WITH_ME',
+	'RECENT',
+	'STARRED',
+	'SEARCH',
+	'TRASH',
 ] as const satisfies readonly ViewType[];
 
 /** 祖先フォルダ ID 列（直近の親から順）と、ルートまで取得できたか */
@@ -54,8 +68,10 @@ export type ScreenPlacement = 'CURRENT_FOLDER' | 'BREADCRUMB' | 'LISTED';
 
 /** 画面情報から祖先チェーンを得られなかった理由 */
 export type UnobservableReason =
-	/** 所属フォルダを判定できない画面種別（検索結果等） */
+	/** 所属フォルダを画面から読み取れない画面種別（検索結果等、FOLDERLESS_VIEW_TYPES） */
 	| 'VIEW_WITHOUT_FOLDER'
+	/** 画面種別を認識できない（OTHER） */
+	| 'VIEW_UNRECOGNIZED'
 	/** フォルダ画面だが表示中フォルダを特定できなかった */
 	| 'CURRENT_FOLDER_UNKNOWN'
 	/** 観測した祖先が重複・自己参照を含み、階層情報として信頼できない */
@@ -124,6 +140,7 @@ export type TargetAncestorResolution =
 /**
  * 操作対象の祖先チェーンを画面情報から解決する。
  * 画面から判定できない場合は ancestors を null とし、HIERARCHY_UNRESOLVED を返す（要件 10.4）。
+ * 判定の扱い（所属フォルダ不明か判定不能か）は reason で区別する。
  */
 export function resolveTargetAncestors(
 	screen: ScreenContext,
@@ -172,8 +189,10 @@ export type ScreenDeletionEvaluation = {
  *
  * - 継承保護: 表示中フォルダ・パンくずに再帰保護の保護対象が含まれれば INHERITED（evaluateProtection）
  * - 間接削除: 操作対象が保護対象の記録済み祖先チェーンに含まれれば保護対象として扱う（evaluateDeletionImpact）
- * - 所属フォルダを判定できない画面では、直接保護に一致しない操作対象を判定不能（HIERARCHY_UNRESOLVED）とし、
- *   操作全体を拒否する
+ * - 所属フォルダを読み取れない画面（VIEW_WITHOUT_FOLDER）では、操作対象を所属フォルダ不明として判定する。
+ *   継承しうる保護（再帰保護）がアカウントにあれば追加認証を求め、なければ通常どおり判定する
+ * - それ以外の理由で祖先チェーンを得られない場合は、直接保護に一致しない操作対象を判定不能
+ *   （HIERARCHY_UNRESOLVED）とし、操作全体を拒否する
  *
  * 入力が不正な場合は例外を投げずに拒否（DENY）する。
  */
@@ -189,6 +208,8 @@ export function evaluateDeletionOnScreen(input: unknown): ScreenDeletionEvaluati
 		targets: resolutions.map((resolution) => ({
 			target: resolution.target,
 			ancestors: resolution.ancestors,
+			folderUnobservable:
+				resolution.status === 'UNRESOLVED' && resolution.reason === 'VIEW_WITHOUT_FOLDER',
 		})),
 		rules,
 	});
@@ -407,8 +428,11 @@ function readCurrentFolder(
 ):
 	| { status: 'FOLDER'; currentFolderId: string }
 	| { status: 'UNOBSERVABLE'; reason: UnobservableReason } {
-	if (!(FOLDER_VIEW_TYPES as readonly ViewType[]).includes(screen.viewType)) {
+	if ((FOLDERLESS_VIEW_TYPES as readonly ViewType[]).includes(screen.viewType)) {
 		return { status: 'UNOBSERVABLE', reason: 'VIEW_WITHOUT_FOLDER' };
+	}
+	if (!(FOLDER_VIEW_TYPES as readonly ViewType[]).includes(screen.viewType)) {
+		return { status: 'UNOBSERVABLE', reason: 'VIEW_UNRECOGNIZED' };
 	}
 	if (screen.currentFolderId === null) {
 		return { status: 'UNOBSERVABLE', reason: 'CURRENT_FOLDER_UNKNOWN' };

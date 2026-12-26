@@ -96,8 +96,8 @@ describe('observeAncestorsOnScreen', () => {
 		expect(result).toMatchObject({ ancestors: { complete: false } });
 	});
 
-	it.each(['SEARCH', 'RECENT', 'STARRED', 'SHARED_WITH_ME', 'TRASH', 'OTHER'] as const)(
-		'%s 画面では所属フォルダを判定できない',
+	it.each(['SEARCH', 'RECENT', 'STARRED', 'SHARED_WITH_ME', 'TRASH'] as const)(
+		'%s 画面では所属フォルダを読み取れない',
 		(viewType) => {
 			expect(observeAncestorsOnScreen(screen({ viewType }), 'file-1')).toEqual({
 				status: 'UNOBSERVABLE',
@@ -105,6 +105,13 @@ describe('observeAncestorsOnScreen', () => {
 			});
 		},
 	);
+
+	it('画面種別を認識できない（OTHER）場合は所属フォルダ不明と区別する', () => {
+		expect(observeAncestorsOnScreen(screen({ viewType: 'OTHER' }), 'file-1')).toEqual({
+			status: 'UNOBSERVABLE',
+			reason: 'VIEW_UNRECOGNIZED',
+		});
+	});
 
 	it('表示中フォルダを特定できない場合は判定できない', () => {
 		expect(observeAncestorsOnScreen(screen({ currentFolderId: null }), 'file-1')).toEqual({
@@ -252,35 +259,135 @@ describe('evaluateDeletionOnScreen', () => {
 		});
 	});
 
-	describe('所属フォルダを判定できない画面（要件 10.4）', () => {
+	describe('所属フォルダを読み取れない画面（要件 10.4）', () => {
+		const folderless = (viewType: ScreenContext['viewType']) =>
+			screen({ viewType, currentFolderId: null, breadcrumbIds: [], breadcrumbComplete: false });
+
 		it.each(['SEARCH', 'RECENT', 'STARRED'] as const)(
-			'%s 画面からの操作は HIERARCHY_UNRESOLVED として拒否する',
+			'%s 画面で継承しうる保護があれば、拒否ではなく認証を要求する',
 			(viewType) => {
 				const result = evaluateDeletionOnScreen({
-					screen: screen({ viewType, currentFolderId: null, breadcrumbIds: [] }),
+					screen: folderless(viewType),
 					targets: [target({ resourceId: 'file-1' })],
-					rules: [protectedFile()],
+					rules: [protectedFile(), recursiveFolder('child', ['parent', 'root'])],
 				});
-				expect(result.impact.decision).toBe('DENY');
+				expect(result.impact).toMatchObject({
+					decision: 'REQUIRE_AUTH',
+					reasonCode: 'FOLDER_UNOBSERVABLE_TARGET_INCLUDED',
+					protectedCount: 0,
+					possiblyProtectedCount: 1,
+					unknownCount: 0,
+				});
 				expect(result.impact.items[0]).toMatchObject({
-					status: 'UNKNOWN',
-					errorCode: 'HIERARCHY_UNRESOLVED',
+					status: 'POSSIBLY_PROTECTED',
+					reasonCode: 'TARGET_FOLDER_UNOBSERVABLE',
+					protection: { status: 'UNKNOWN', reasonCode: 'FOLDER_UNOBSERVABLE' },
 				});
 				expect(result.resolutions[0]).toMatchObject({
 					status: 'UNRESOLVED',
-					errorCode: 'HIERARCHY_UNRESOLVED',
+					reason: 'VIEW_WITHOUT_FOLDER',
 				});
 			},
 		);
 
-		it('一括操作に判定不能が1件でもあれば操作全体を拒否する', () => {
+		it('継承しうる保護（再帰保護）がアカウントになければ通常どおり非保護として許可する', () => {
 			const result = evaluateDeletionOnScreen({
-				screen: screen({ viewType: 'SEARCH', currentFolderId: null, breadcrumbIds: [] }),
-				targets: [target({ resourceId: 'protected-file' }), target({ resourceId: 'file-1' })],
-				rules: [protectedFile()],
+				screen: folderless('SEARCH'),
+				targets: [target({ resourceId: 'file-1' })],
+				rules: [
+					protectedFile(),
+					// 別アカウントの再帰保護は継承の根拠にならない
+					{ ...recursiveFolder('child', ['parent', 'root']), accountId: 'account-2' },
+				],
+			});
+			expect(result.impact.decision).toBe('ALLOW');
+			expect(result.impact.items[0]).toMatchObject({
+				status: 'UNPROTECTED',
+				protection: {
+					status: 'UNPROTECTED',
+					reasonCode: 'NO_INHERITABLE_RULE',
+					inheritanceResult: 'NOT_MATCHED',
+					ancestorCheck: 'UNAVAILABLE',
+				},
+			});
+		});
+
+		it('対象そのものが保護対象なら直接保護として認証を要求する', () => {
+			const result = evaluateDeletionOnScreen({
+				screen: folderless('SEARCH'),
+				targets: [target({ resourceId: 'protected-file' })],
+				rules: [protectedFile(), recursiveFolder('child', ['parent', 'root'])],
+			});
+			expect(result.impact).toMatchObject({
+				decision: 'REQUIRE_AUTH',
+				reasonCode: 'PROTECTED_TARGET_INCLUDED',
+				protectedCount: 1,
+			});
+			expect(result.impact.items[0]?.protection.status).toBe('DIRECT');
+		});
+
+		it('保護対象の記録済み祖先チェーンに含まれるフォルダは間接削除として保護対象にする', () => {
+			const result = evaluateDeletionOnScreen({
+				screen: folderless('SEARCH'),
+				targets: [target({ resourceId: 'parent', resourceType: 'folder' })],
+				rules: [protectedFile(), recursiveFolder('other', ['root'])],
+			});
+			expect(result.impact.decision).toBe('REQUIRE_AUTH');
+			expect(result.impact.items[0]).toMatchObject({
+				status: 'PROTECTED',
+				reasonCode: 'DESCENDANT_PROTECTED',
+			});
+		});
+
+		it('保護対象の記録済み祖先チェーンが壊れていれば判定不能として拒否する', () => {
+			const result = evaluateDeletionOnScreen({
+				screen: folderless('SEARCH'),
+				targets: [target({ resourceId: 'parent', resourceType: 'folder' })],
+				rules: [
+					rule({ resourceId: 'protected-file', ancestorIds: ['child', 'parent', 'child'] }),
+					recursiveFolder('other', ['root']),
+				],
 			});
 			expect(result.impact.decision).toBe('DENY');
-			expect(result.impact.unknownCount).toBe(1);
+			expect(result.impact.items[0]?.reasonCode).toBe('RECORDED_HIERARCHY_INCONSISTENT');
+		});
+
+		it('一括操作に保護対象の可能性がある対象と非保護が混在すれば操作全体に認証を要求する', () => {
+			const result = evaluateDeletionOnScreen({
+				screen: folderless('SEARCH'),
+				targets: [target({ resourceId: 'protected-file' }), target({ resourceId: 'file-1' })],
+				rules: [protectedFile(), recursiveFolder('child', ['parent', 'root'])],
+			});
+			expect(result.impact).toMatchObject({
+				decision: 'REQUIRE_AUTH',
+				reasonCode: 'PROTECTED_TARGET_INCLUDED',
+				protectedCount: 1,
+				possiblyProtectedCount: 1,
+			});
+		});
+
+		it('画面種別を認識できない（OTHER）場合は判定不能として拒否する', () => {
+			const result = evaluateDeletionOnScreen({
+				screen: folderless('OTHER'),
+				targets: [target({ resourceId: 'file-1' })],
+				rules: [],
+			});
+			expect(result.impact.decision).toBe('DENY');
+			expect(result.impact.items[0]).toMatchObject({
+				status: 'UNKNOWN',
+				errorCode: 'HIERARCHY_UNRESOLVED',
+			});
+			expect(result.resolutions[0]).toMatchObject({ reason: 'VIEW_UNRECOGNIZED' });
+		});
+
+		it('フォルダ画面で表示中フォルダを特定できない場合は、再帰保護がなくても判定不能として拒否する', () => {
+			const result = evaluateDeletionOnScreen({
+				screen: screen({ currentFolderId: null }),
+				targets: [target({ resourceId: 'file-1' })],
+				rules: [],
+			});
+			expect(result.impact.decision).toBe('DENY');
+			expect(result.resolutions[0]).toMatchObject({ reason: 'CURRENT_FOLDER_UNKNOWN' });
 		});
 	});
 

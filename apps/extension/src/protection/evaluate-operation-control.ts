@@ -5,7 +5,10 @@
  * 結論は OPERATION_CONTROL_MATRIX の1か所だけで決め、操作ごとの保護判定は既存の判定に委ねる。
  *
  * - 削除系（ゴミ箱への移動・完全削除・ゴミ箱を空にする・共有ドライブ削除）は evaluateDeletionImpact（#34）、
- *   移動は evaluateMoveProtection（#35）で保護判定し、その結果をマトリクスの列（非保護・保護対象・判定不能）に当てはめる
+ *   移動は evaluateMoveProtection（#35）で保護判定し、その結果をマトリクスの列
+ *   （非保護・保護対象・所属フォルダ不明・判定不能）に当てはめる
+ * - 所属フォルダ不明は、所属フォルダを画面から読み取れない画面からの削除で、継承保護の有無だけが確定できない場合。
+ *   保護対象を含む可能性があるため、削除系は拒否ではなく認証要求とする（要件 7.2、10.4）
  * - 閲覧・編集・ファイル作成・名前変更・ゴミ箱からの復元は、マトリクス上どの列でも許可のため保護判定を行わない
  * - ゴミ箱を空にする操作の対象範囲は、ゴミ箱画面に表示された一覧（要件 10.2 の画面情報）で受け取る。
  *   一覧を最後まで確認できない・取得できない場合は対象範囲を確定できないため拒否する（FR-008）
@@ -35,8 +38,13 @@ import { ProtectedResourceSchema } from '@/src/schemas/protected-resource';
 /** 操作の扱い（要件 7.2）。ALLOW は許可、REQUIRE_AUTH は認証要求、DENY は拒否 */
 export type OperationControlDecision = DeletionDecision;
 
-/** マトリクスの列。保護判定の結果を3つに分類したもの（要件 7.2） */
-export const PROTECTION_CLASSES = ['UNPROTECTED', 'PROTECTED', 'UNKNOWN'] as const;
+/** マトリクスの列。保護判定の結果を4つに分類したもの（要件 7.2） */
+export const PROTECTION_CLASSES = [
+	'UNPROTECTED',
+	'PROTECTED',
+	'FOLDER_UNOBSERVABLE',
+	'UNKNOWN',
+] as const;
 export type ProtectionClass = (typeof PROTECTION_CLASSES)[number];
 
 /** マトリクスの行（要件 7.2 の操作） */
@@ -59,21 +67,95 @@ export type MatrixRow = (typeof MATRIX_ROWS)[number];
 /**
  * 操作制御マトリクス（要件 7.2）。拡張機能が検知・制御できる操作経路に適用する。
  * ゴミ箱からの復元の「判定不能」は「原則許可」（AC-016）のため許可とする。
+ * 所属フォルダ不明の列は画面上の削除（ゴミ箱への移動・完全削除・親フォルダ削除・共有ドライブ削除）だけに生じる。
+ * ゴミ箱を空にする操作と移動はこの列に当てはまらないため、当てはまった場合は安全側に拒否とする。
  */
 export const OPERATION_CONTROL_MATRIX = {
-	VIEW: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
-	EDIT: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
-	CREATE_FILE: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
-	RENAME: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
-	TRASH: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-	PERMANENT_DELETE: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-	EMPTY_TRASH: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-	DELETE_PARENT_FOLDER: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-	DELETE_SHARED_DRIVE: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-	MOVE_PROTECTION_MAINTAINED: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'DENY' },
-	MOVE_PROTECTION_WEAKENED: { UNPROTECTED: 'ALLOW', PROTECTED: 'REQUIRE_AUTH', UNKNOWN: 'DENY' },
-	RESTORE_FROM_TRASH: { UNPROTECTED: 'ALLOW', PROTECTED: 'ALLOW', UNKNOWN: 'ALLOW' },
+	VIEW: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'ALLOW',
+		FOLDER_UNOBSERVABLE: 'ALLOW',
+		UNKNOWN: 'ALLOW',
+	},
+	EDIT: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'ALLOW',
+		FOLDER_UNOBSERVABLE: 'ALLOW',
+		UNKNOWN: 'ALLOW',
+	},
+	CREATE_FILE: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'ALLOW',
+		FOLDER_UNOBSERVABLE: 'ALLOW',
+		UNKNOWN: 'ALLOW',
+	},
+	RENAME: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'ALLOW',
+		FOLDER_UNOBSERVABLE: 'ALLOW',
+		UNKNOWN: 'ALLOW',
+	},
+	TRASH: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'REQUIRE_AUTH',
+		FOLDER_UNOBSERVABLE: 'REQUIRE_AUTH',
+		UNKNOWN: 'DENY',
+	},
+	PERMANENT_DELETE: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'REQUIRE_AUTH',
+		FOLDER_UNOBSERVABLE: 'REQUIRE_AUTH',
+		UNKNOWN: 'DENY',
+	},
+	EMPTY_TRASH: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'REQUIRE_AUTH',
+		FOLDER_UNOBSERVABLE: 'DENY',
+		UNKNOWN: 'DENY',
+	},
+	DELETE_PARENT_FOLDER: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'REQUIRE_AUTH',
+		FOLDER_UNOBSERVABLE: 'REQUIRE_AUTH',
+		UNKNOWN: 'DENY',
+	},
+	DELETE_SHARED_DRIVE: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'REQUIRE_AUTH',
+		FOLDER_UNOBSERVABLE: 'REQUIRE_AUTH',
+		UNKNOWN: 'DENY',
+	},
+	MOVE_PROTECTION_MAINTAINED: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'ALLOW',
+		FOLDER_UNOBSERVABLE: 'DENY',
+		UNKNOWN: 'DENY',
+	},
+	MOVE_PROTECTION_WEAKENED: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'REQUIRE_AUTH',
+		FOLDER_UNOBSERVABLE: 'DENY',
+		UNKNOWN: 'DENY',
+	},
+	RESTORE_FROM_TRASH: {
+		UNPROTECTED: 'ALLOW',
+		PROTECTED: 'ALLOW',
+		FOLDER_UNOBSERVABLE: 'ALLOW',
+		UNKNOWN: 'ALLOW',
+	},
 } as const satisfies Record<MatrixRow, Record<ProtectionClass, OperationControlDecision>>;
+
+/**
+ * 削除操作の影響判定の結果をマトリクスの列に当てはめる。
+ * 拒否（判定不能・不正な入力）は判定不能、保護対象を1件でも含めば保護対象、
+ * 保護対象の可能性がある対象だけを含めば所属フォルダ不明とする。
+ */
+export function classifyDeletionImpact(deletion: DeletionImpactEvaluation): ProtectionClass {
+	if (deletion.decision === 'DENY') return 'UNKNOWN';
+	if (deletion.protectedCount > 0) return 'PROTECTED';
+	if (deletion.possiblyProtectedCount > 0) return 'FOLDER_UNOBSERVABLE';
+	return 'UNPROTECTED';
+}
 
 /** マトリクスの1セルを引く */
 export function decideByMatrix(
@@ -159,6 +241,8 @@ export const OPERATION_CONTROL_REASON_CODES = [
 	'PROTECTED_TARGET_INCLUDED',
 	'PROTECTION_MAINTAINED',
 	'PROTECTION_WEAKENED',
+	/** 所属フォルダを画面から読み取れず、保護対象を含む可能性がある（要件 10.4） */
+	'FOLDER_UNOBSERVABLE',
 	'PROTECTION_UNDETERMINED',
 	/** ゴミ箱の一覧を確認できず、ゴミ箱を空にする対象範囲を確定できない（FR-008） */
 	'TRASH_SCOPE_UNDETERMINED',
@@ -286,24 +370,12 @@ function fromDeletion(
 	operation: 'TRASH' | 'PERMANENT_DELETE' | 'EMPTY_TRASH' | 'DELETE_SHARED_DRIVE',
 	deletion: DeletionImpactEvaluation,
 ): OperationControlEvaluation {
-	const protectionClass: ProtectionClass =
-		deletion.decision === 'DENY'
-			? 'UNKNOWN'
-			: deletion.protectedCount > 0
-				? 'PROTECTED'
-				: 'UNPROTECTED';
+	const protectionClass = classifyDeletionImpact(deletion);
 	const matrixRow = toDeletionRow(operation, deletion);
 	const decision = decideByMatrix(matrixRow, protectionClass);
 	return {
 		decision,
-		reasonCode:
-			protectionClass === 'UNKNOWN'
-				? deletion.reasonCode === 'INVALID_INPUT'
-					? 'INVALID_INPUT'
-					: 'PROTECTION_UNDETERMINED'
-				: protectionClass === 'PROTECTED'
-					? 'PROTECTED_TARGET_INCLUDED'
-					: 'NOT_PROTECTED',
+		reasonCode: toDeletionReasonCode(protectionClass, deletion),
 		errorCode: decision === 'DENY' ? (deletion.errorCode ?? 'PROTECTION_UNKNOWN') : null,
 		operation,
 		operationType: operation,
@@ -312,6 +384,22 @@ function fromDeletion(
 		deletion,
 		move: null,
 	};
+}
+
+function toDeletionReasonCode(
+	protectionClass: ProtectionClass,
+	deletion: DeletionImpactEvaluation,
+): OperationControlReasonCode {
+	switch (protectionClass) {
+		case 'UNKNOWN':
+			return deletion.reasonCode === 'INVALID_INPUT' ? 'INVALID_INPUT' : 'PROTECTION_UNDETERMINED';
+		case 'PROTECTED':
+			return 'PROTECTED_TARGET_INCLUDED';
+		case 'FOLDER_UNOBSERVABLE':
+			return 'FOLDER_UNOBSERVABLE';
+		case 'UNPROTECTED':
+			return 'NOT_PROTECTED';
+	}
 }
 
 /**

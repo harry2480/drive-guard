@@ -6,6 +6,8 @@
  *
  * - 画面情報（ScreenContext）は Drive Adapter が DOM から抽出し、メッセージ契約で検証した値を受け取る
  * - 保護判定全体が10秒を超えた場合は判定不能（UNKNOWN）として拒否する（要件 10.6、FR-003）
+ * - 所属フォルダを読み取れない画面からの削除で認証を要求した場合も、理由（reasonCode・itemReasonCodes・
+ *   hierarchyUnresolvedReasons）を保護判定ログに残す（要件 10.4、FR-028）
  * - 保護対象の読み込みに失敗した場合は失敗を記録してから reject する。呼び出し側は操作を許可しない（Fail Closed）
  * - 表示名・パスワード等の機密になりうる値はログに残さない
  */
@@ -220,6 +222,7 @@ export const createHierarchyResolutionService = (
 				reasonCode: impact.reasonCode,
 				totalCount: impact.totalCount,
 				protectedCount: impact.protectedCount,
+				possiblyProtectedCount: impact.possiblyProtectedCount,
 				unknownCount: impact.unknownCount,
 				itemStatuses: impact.items.map((item) => item.status),
 				itemReasonCodes: impact.items.map((item) => item.reasonCode),

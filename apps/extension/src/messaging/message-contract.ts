@@ -87,8 +87,10 @@ export const MESSAGE_CONTRACTS = {
 				status: ProtectionStatusSchema,
 				decision: OperationDecisionSchema,
 			})
-			.refine((value) => value.status !== 'UNKNOWN' || value.decision === 'DENY', {
-				message: '判定不能（UNKNOWN）の操作は DENY でなければならない',
+			// 保護状態を確定できない（UNKNOWN）操作は許可しない。所属フォルダを読み取れない画面からの削除は
+			// 認証要求（REQUIRE_AUTH）になりうるが、それ以外の判定不能は DENY になる（要件 7.2、10.4）
+			.refine((value) => value.status !== 'UNKNOWN' || value.decision !== 'ALLOW', {
+				message: '保護状態を確定できない（UNKNOWN）操作は ALLOW にしてはならない',
 				path: ['decision'],
 			}),
 	},

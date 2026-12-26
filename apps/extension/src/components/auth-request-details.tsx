@@ -45,6 +45,15 @@ export function AuthRequestDetails({ view, headingId }: AuthRequestDetailsProps)
 					{t('auth.irreversible')}
 				</p>
 			)}
+			{view.possiblyProtectedCount > 0 && (
+				<p
+					role="note"
+					className="flex items-start gap-1 rounded border border-amber-700 bg-amber-50 p-3 text-amber-900 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-100"
+				>
+					<span aria-hidden="true">⚠</span>
+					{t('auth.folderUnobservable')}
+				</p>
+			)}
 			<dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-[max-content_1fr]">
 				<Field label={t('auth.field.operation')}>
 					<strong>{t(`auth.operation.${view.operation}`)}</strong>
@@ -60,6 +69,12 @@ export function AuthRequestDetails({ view, headingId }: AuthRequestDetailsProps)
 										{t('auth.target.protected')}
 									</span>
 								)}
+								{target.possiblyProtected && (
+									<span className="ml-2 inline-flex items-center gap-0.5 rounded border border-amber-700 px-1 text-xs text-amber-900 dark:border-amber-400 dark:text-amber-200">
+										<span aria-hidden="true">?</span>
+										{t('auth.target.possiblyProtected')}
+									</span>
+								)}
 							</li>
 						))}
 					</ul>
@@ -71,11 +86,17 @@ export function AuthRequestDetails({ view, headingId }: AuthRequestDetailsProps)
 				<Field label={t('auth.field.protectedCount')}>
 					{t('auth.count', { count: view.protectedCount })}
 				</Field>
+				{view.possiblyProtectedCount > 0 && (
+					<Field label={t('auth.field.possiblyProtectedCount')}>
+						{t('auth.count', { count: view.possiblyProtectedCount })}
+					</Field>
+				)}
 				<Field label={t('auth.field.account')}>
 					<span className="break-all">{view.account.email ?? view.account.accountId}</span>
 				</Field>
 				<Field label={t('auth.field.drive')}>{driveLabel(view.drive, t)}</Field>
 				<Field label={t('auth.field.rules')}>
+					{view.rules.length === 0 && <p>{t('auth.rules.unknown')}</p>}
 					<ul className="flex flex-col gap-0.5">
 						{view.rules.map((rule) => (
 							<li key={rule.ruleId} className="break-all">
